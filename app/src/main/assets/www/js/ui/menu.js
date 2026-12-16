@@ -13,12 +13,14 @@ const Menu = (() => {
     { id: 'pictochat', label: 'PictoChat', emoji: '💬', action: () => alert('PictoChat (demo)') },
     { id: 'download',  label: 'Download Play', emoji: '📥', action: () => alert('Download Play (demo)') },
     { id: 'gba',       label: 'Slot-2 GBA',   emoji: '🎮', action: () => Core.openRomLoader() },
-    { id: 'settings',  label: 'Configuracoes', emoji: '⚙️', action: () => alert('Configuracoes (demo)') },
+    { id: 'settings',  label: 'Configuracoes', emoji: '⚙️', action: () => Menu.showControllerConfig() },
     { id: 'alarm',     label: 'Alarme',       emoji: '⏰', action: () => alert('Alarme (demo)') },
     { id: 'user',      label: 'Usuario',      emoji: '👤', action: () => alert('Perfil (demo)') },
   ];
 
   Menu.init = function () {
+    // Carrega mapa de controle salvo
+    Menu.loadControllerMap();
     // Relógio e data
     setInterval(() => {
       const now = new Date();
@@ -81,6 +83,141 @@ const Menu = (() => {
       });
       $icons.appendChild(el);
     });
+  };
+
+  // ===== Configuração de Controle Bluetooth =====
+  Menu.controllerMap = {
+    'ArrowUp': 'ArrowUp',
+    'ArrowDown': 'ArrowDown',
+    'ArrowLeft': 'ArrowLeft',
+    'ArrowRight': 'ArrowRight',
+    'Enter': 'Enter',
+    'z': 'z',
+    'x': 'x',
+    's': 's',
+    'a': 'a',
+    'l': 'l',
+    'r': 'r',
+    'Shift': 'Shift'
+  };
+
+  Menu.loadControllerMap = function () {
+    try {
+      const saved = localStorage.getItem('nds_controller_map');
+      if (saved) {
+        Menu.controllerMap = JSON.parse(saved);
+      }
+    } catch (e) {
+      console.log('Não foi carregar mapa de controle:', e);
+    }
+  };
+
+  Menu.saveControllerMap = function () {
+    try {
+      localStorage.setItem('nds_controller_map', JSON.stringify(Menu.controllerMap));
+    } catch (e) {
+      console.log('Não foi salvar mapa de controle:', e);
+    }
+  };
+
+  Menu.showControllerConfig = function () {
+    if (!$icons) return;
+    $icons.innerHTML = '';
+
+    // Título
+    $icons.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align:center; padding: 16px; font-size: 14px; font-weight: bold; color: #333;">
+        Configurar Controle Bluetooth
+      </div>
+    `;
+
+    const mappings = [
+      { gamepad: 'D-Pad Cima',   jsKey: 'ArrowUp',   emoji: '⬆️' },
+      { gamepad: 'D-Pad Baixo',  jsKey: 'ArrowDown', emoji: '⬇️' },
+      { gamepad: 'D-Pad Esquerda', jsKey: 'ArrowLeft', emoji: '⬅️' },
+      { gamepad: 'D-Pad Direita',  jsKey: 'ArrowRight', emoji: '➡️' },
+      { gamepad: 'Botão A',      jsKey: 'z',         emoji: '🔴' },
+      { gamepad: 'Botão B',      jsKey: 'x',         emoji: '🔵' },
+      { gamepad: 'Botão X',      jsKey: 's',         emoji: '🟢' },
+      { gamepad: 'Botão Y',      jsKey: 'a',         emoji: '🟡' },
+      { gamepad: 'L',            jsKey: 'l',         emoji: '🎯' },
+      { gamepad: 'R',            jsKey: 'r',         emoji: '🎯' },
+      { gamepad: 'START',        jsKey: 'Enter',     emoji: '▶️' },
+      { gamepad: 'SELECT',       jsKey: 'Shift',     emoji: '⏹️' },
+    ];
+
+    let editingKey = null;
+
+    mappings.forEach((m) => {
+      const el = document.createElement('div');
+      el.className = 'menu-icon config-item';
+      el.style.width = '160px';
+      el.style.height = '72px';
+      el.style.flexDirection = 'row';
+      el.style.justifyContent = 'space-between';
+      el.style.padding = '8px';
+
+      const currentJsKey = Menu.controllerMap[m.jsKey] || m.jsKey;
+
+      el.innerHTML = `
+        <div style="display:flex; align-items:center; gap:8px; flex:1;">
+          <span style="font-size:20px;">${m.emoji}</span>
+          <span style="font-size:11px; color:#333;">${m.gamepad}</span>
+        </div>
+        <div style="font-size:10px; font-weight:bold; color:#0078d7; background:#f0f0f0; padding:4px 8px; border-radius:4px; border:1px solid #ccc;" data-jskey="${m.jsKey}">
+          ${currentJsKey.toUpperCase()}
+        </div>
+      `;
+
+      el.addEventListener('click', (e) => {
+        const btn = e.currentTarget.querySelector('[data-jskey]');
+        if (!btn) return;
+        const jsKey = btn.dataset.jskey;
+        editingKey = jsKey;
+        btn.textContent = 'Pressione tecla...';
+        btn.style.background = '#fff3cd';
+        btn.style.color = '#856404';
+      });
+
+      $icons.appendChild(el);
+    });
+
+    // Botão voltar
+    const back = document.createElement('div');
+    back.className = 'menu-icon';
+    back.style.gridColumn = '1 / -1';
+    back.style.textAlign = 'center';
+    back.style.padding = '12px';
+    back.innerHTML = '<div style="font-size:11px; color:#d00;">❌ Voltar</div>';
+    back.addEventListener('click', () => {
+      Menu.renderSystemIcons();
+    });
+    $icons.appendChild(back);
+
+    // Escutar tecla pressionada para mapear
+    const keyListener = (e) => {
+      if (!editingKey) return;
+      e.preventDefault();
+      const newKey = e.key;
+      Menu.controllerMap[editingKey] = newKey;
+      Menu.saveControllerMap();
+      editingKey = null;
+      window.removeEventListener('keydown', keyListener);
+      Menu.showControllerConfig(); // recarrega tela
+    };
+    window.addEventListener('keydown', keyListener);
+
+    // Aplicar mapeamento global para o Core
+    const originalIsKey = Core.isKey;
+    Core.isKey = function (key) {
+      // Verifica se a tecla pressionada está mapeada para alguma tecla do emulador
+      for (const [emulatorKey, mappedKey] of Object.entries(Menu.controllerMap)) {
+        if (mappedKey === key) {
+          return originalIsKey.call(Core, emulatorKey);
+        }
+      }
+      return originalIsKey.call(Core, key);
+    };
   };
 
   Menu.onKeyDown = function (e) {
