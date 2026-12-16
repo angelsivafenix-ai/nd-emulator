@@ -154,6 +154,46 @@ const Core = (() => {
     });
   };
 
+  // Carrega uma ROM pelo nome da pasta roms/
+  Core.loadRomFromName = function (name) {
+    return fetch(`roms/${name}`)
+      .then((r) => {
+        if (!r.ok) throw new Error('ROM não encontrada: ' + name);
+        return r.arrayBuffer();
+      })
+      .then((buffer) => {
+        // Cria um File a partir do buffer para reutilizar o RomLoader
+        const ext = name.split('.').pop().toLowerCase();
+        const mime = ext === 'nds' ? 'application/x-nintendo-ds-rom' :
+                     ext === 'gba' ? 'application/x-gameboy-advance-rom' :
+                     ext === 'gbc' ? 'application/x-gameboy-color-rom' :
+                     ext === 'gb' ? 'application/x-gameboy-rom' : 'application/octet-stream';
+        const file = new File([new Uint8Array(buffer)], name, { type: mime });
+        return Core.loadRom(file);
+      })
+      .catch((err) => {
+        console.error(err);
+        alert('Erro ao carregar ROM: ' + err.message);
+      });
+  };
+
+  // Carrega a lista de ROMs disponíveis
+  Core.loadRomList = function () {
+    return fetch('roms/roms.json')
+      .then((r) => {
+        if (!r.ok) return [];
+        return r.json();
+      })
+      .then((roms) => {
+        if (Menu.renderRomList) Menu.renderRomList(roms);
+        return roms;
+      })
+      .catch((err) => {
+        console.log('Não foi possível carregar lista de ROMs:', err.message);
+        if (Menu.renderRomList) Menu.renderRomList([]);
+      });
+  };
+
   Core.openRomLoader = function () {
     $romLoader.classList.remove('hidden');
     $systemMenu.classList.add('hidden');
@@ -176,7 +216,8 @@ const Core = (() => {
 
   Core.showSystemMenu = function () {
     $systemMenu.classList.remove('hidden');
-    Menu.renderIcons();
+    if (Menu.renderSystemIcons) Menu.renderSystemIcons();
+    Core.loadRomList();
   };
 
   // Atalhos de teclado do sistema (quando não está em jogo)
