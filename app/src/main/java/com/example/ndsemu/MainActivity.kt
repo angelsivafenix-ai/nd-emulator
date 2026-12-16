@@ -248,24 +248,24 @@ class MainActivity : AppCompatActivity() {
         return super.onKeyUp(keyCode, event)
     }
 
-    // Mapeia keycodes de gamepad/Android para teclas entendidas pelo emulador
+    // Mapeia keycodes de gamepad para identificadores brutos (o JS faz o mapeamento final)
     private fun mapGamepadKey(keyCode: Int): String? {
         return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> "ArrowUp"
-            KeyEvent.KEYCODE_DPAD_DOWN -> "ArrowDown"
-            KeyEvent.KEYCODE_DPAD_LEFT -> "ArrowLeft"
-            KeyEvent.KEYCODE_DPAD_RIGHT -> "ArrowRight"
-            KeyEvent.KEYCODE_DPAD_CENTER -> "Enter"
-            KeyEvent.KEYCODE_BUTTON_A -> "z"      // A do gamepad
-            KeyEvent.KEYCODE_BUTTON_B -> "x"      // B do gamepad
-            KeyEvent.KEYCODE_BUTTON_X -> "s"      // X do gamepad
-            KeyEvent.KEYCODE_BUTTON_Y -> "a"      // Y do gamepad
-            KeyEvent.KEYCODE_BUTTON_L1 -> "l"     // L
-            KeyEvent.KEYCODE_BUTTON_R1 -> "r"     // R
-            KeyEvent.KEYCODE_BUTTON_START -> "Enter"
-            KeyEvent.KEYCODE_BUTTON_SELECT -> "Shift"
-            KeyEvent.KEYCODE_ENTER -> "Enter"
-            KeyEvent.KEYCODE_SPACE -> "z"
+            KeyEvent.KEYCODE_DPAD_UP -> "GAMEPAD_DPAD_UP"
+            KeyEvent.KEYCODE_DPAD_DOWN -> "GAMEPAD_DPAD_DOWN"
+            KeyEvent.KEYCODE_DPAD_LEFT -> "GAMEPAD_DPAD_LEFT"
+            KeyEvent.KEYCODE_DPAD_RIGHT -> "GAMEPAD_DPAD_RIGHT"
+            KeyEvent.KEYCODE_DPAD_CENTER -> "GAMEPAD_DPAD_CENTER"
+            KeyEvent.KEYCODE_BUTTON_A -> "GAMEPAD_A"
+            KeyEvent.KEYCODE_BUTTON_B -> "GAMEPAD_B"
+            KeyEvent.KEYCODE_BUTTON_X -> "GAMEPAD_X"
+            KeyEvent.KEYCODE_BUTTON_Y -> "GAMEPAD_Y"
+            KeyEvent.KEYCODE_BUTTON_L1 -> "GAMEPAD_L"
+            KeyEvent.KEYCODE_BUTTON_R1 -> "GAMEPAD_R"
+            KeyEvent.KEYCODE_BUTTON_START -> "GAMEPAD_START"
+            KeyEvent.KEYCODE_BUTTON_SELECT -> "GAMEPAD_SELECT"
+            KeyEvent.KEYCODE_ENTER -> "GAMEPAD_START"
+            KeyEvent.KEYCODE_SPACE -> "GAMEPAD_A"
             else -> null
         }
     }
