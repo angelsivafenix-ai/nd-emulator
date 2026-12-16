@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#1a1a1a" rx="80"/>
+  <rect x="64" y="96" width="160" height="120" fill="#e0e0e0" rx="12"/>
+  <rect x="288" y="96" width="160" height="120" fill="#e0e0e0" rx="12"/>
+  <rect x="64" y="280" width="384" height="136" fill="#e8e8e8" rx="12"/>
+  <circle cx="256" cy="76" r="8" fill="#333"/>
+  <text x="256" y="430" font-family="Courier New, monospace" font-size="28" fill="#0078d7" text-anchor="middle" font-weight="bold">NDS</text>
+</svg>
