@@ -21,6 +21,10 @@ const Menu = (() => {
   Menu.init = function () {
     // Carrega mapa de controle salvo
     Menu.loadControllerMap();
+    // Carrega favoritos
+    Menu.favorites = [];
+    Menu.loadFavorites();
+    Menu.currentRomList = [];
     // Relógio e data
     setInterval(() => {
       const now = new Date();
@@ -53,9 +57,10 @@ const Menu = (() => {
   // Renderiza lista de ROMs com capas (tela principal de jogos)
   Menu.renderRomList = function (roms) {
     if (!$icons) return;
+    Menu.currentRomList = roms || [];
     $icons.innerHTML = '';
 
-    if (!roms || roms.length === 0) {
+    if (!Menu.currentRomList.length) {
       $icons.innerHTML = `
         <div style="grid-column: 1 / -1; text-align:center; color:#666; font-size:14px;">
           Nenhum jogo encontrado. Adicione ROMs (.nds, .gba, .gbc, .gb) na pasta roms/
@@ -64,23 +69,36 @@ const Menu = (() => {
       return;
     }
 
-    roms.forEach((rom) => {
+    Menu.currentRomList.forEach((rom) => {
       const ext = rom.name.split('.').pop().toLowerCase();
       const cover = `assets/covers/${rom.name.replace(/\.[^/.]+$/, '')}.png`;
       const systemLabel = ext === 'nds' ? 'NDS' : ext === 'gba' ? 'GBA' : ext === 'gbc' || ext === 'gb' ? 'GB/GBC' : '???';
+      const isFav = Menu.favorites.includes(rom.name);
+      const star = isFav ? '★' : '☆';
 
       const el = document.createElement('div');
       el.className = 'rom-card';
       el.innerHTML = `
         <div class="rom-cover" style="background-image:url('${cover}'), linear-gradient(180deg,#222,#111);"></div>
         <div class="rom-info">
-          <div class="rom-name">${rom.name}</div>
+          <div class="rom-header">
+            <div class="rom-name">${rom.name}</div>
+            <div class="rom-star" data-rom="${rom.name}" style="cursor:pointer;">${star}</div>
+          </div>
           <div class="rom-system">${systemLabel}</div>
         </div>
       `;
-      el.addEventListener('click', () => {
+
+      el.addEventListener('click', (e) => {
+        if (e.target.classList.contains('rom-star')) return;
         Core.loadRomFromName(rom.name);
       });
+
+      el.querySelector('.rom-star').addEventListener('click', (e) => {
+        e.stopPropagation();
+        Menu.toggleFavorite(rom.name);
+      });
+
       $icons.appendChild(el);
     });
   };
@@ -110,6 +128,36 @@ const Menu = (() => {
     } catch (e) {
       console.log('Não foi carregar mapa de controle:', e);
     }
+  };
+
+  Menu.loadFavorites = function () {
+    try {
+      const saved = localStorage.getItem('nds_favorites');
+      if (saved) {
+        Menu.favorites = JSON.parse(saved);
+      }
+    } catch (e) {
+      Menu.favorites = [];
+    }
+  };
+
+  Menu.saveFavorites = function () {
+    try {
+      localStorage.setItem('nds_favorites', JSON.stringify(Menu.favorites));
+    } catch (e) {
+      console.log('Não foi salvar favoritos:', e);
+    }
+  };
+
+  Menu.toggleFavorite = function (romName) {
+    const idx = Menu.favorites.indexOf(romName);
+    if (idx >= 0) {
+      Menu.favorites.splice(idx, 1);
+    } else {
+      Menu.favorites.push(romName);
+    }
+    Menu.saveFavorites();
+    Menu.renderRomList(Menu.currentRomList);
   };
 
   Menu.saveControllerMap = function () {
