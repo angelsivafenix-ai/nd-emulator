@@ -2,7 +2,31 @@
 
 Este é um app Android nativo em **Kotlin** que carrega o emulador NDS/GBA/GBC em HTML5 dentro de um `WebView`.
 
-## Estrutura do projeto
+## ✨ Funcionalidades
+
+- **Emulador Nintendo DS** com menu estilo firmware original
+- **Suporte a NDS, GBA e GBC**
+- **Tela principal com lista de ROMs e capas** (roms/ + roms.json)
+- **Gamepad Bluetooth** (D-pad, A/B/X/Y, L/R, START/SELECT)
+- **Update checker integrado** (verifica atualizações automaticamente via GitHub)
+- **Controles touch** para mobile
+- **Funciona offline** (arquivos em assets)
+
+## 📦 Releases
+
+Baixe o APK mais recente em:
+https://github.com/angelsivafenix-ai/nd-emulator/releases
+
+## 🎮 Como usar
+
+1. Instale o APK no Android
+2. Adicione ROMs (.nds, .gba, .gbc, .gb) na pasta `roms/` do celular
+3. Abra o app → selecione o jogo na lista com capa
+4. Use gamepad Bluetooth ou controles touch na tela
+
+O app verifica atualizações automaticamente ao abrir.
+
+## 📁 Estrutura do projeto
 
 ```
 nds-emulator-android/
@@ -11,75 +35,40 @@ nds-emulator-android/
 │   │   ├── AndroidManifest.xml
 │   │   ├── java/com/example/ndsemu/MainActivity.kt
 │   │   ├── res/layout/activity_main.xml
-│   │   └── res/values/strings.xml
+│   │   ├── res/values/strings.xml
+│   │   ├── res/drawable/ic_launcher.xml
+│   │   ├── res/mipmap-*/ic_launcher.xml
+│   │   └── assets/www/
+│   │       ├── index.html
+│   │       ├── css/style.css
+│   │       ├── js/core.js
+│   │       ├── js/main.js
+│   │       ├── js/rom-loader.js
+│   │       ├── js/systems/ds.js
+│   │       ├── js/systems/gba.js
+│   │       ├── js/systems/gbc.js
+│   │       ├── js/ui/menu.js
+│   │       ├── js/ui/controls.js
+│   │       ├── manifest.json
+│   │       ├── service-worker.js
+│   │       └── roms/roms.json
 │   └── build.gradle
 ├── build.gradle
 ├── settings.gradle
 ├── gradle.properties
+├── .gitignore
 └── README.md
 ```
 
-## Passo 1: Preparar o emulador para o Android
+## ⚠️ ROMs
 
-Copie a pasta do emulador (HTML/CSS/JS) que está em:
+Não forneço arquivos de jogos (ROMs) porque são protegidos por direitos autorais. Obtenha seus próprios arquivos legalmente.
 
+## 🔧 Desenvolvimento
+
+Requisitos: Android SDK, Gradle 8.2+, JDK 17
+
+Compile com:
+```bash
+./gradlew assembleDebug
 ```
-/home/terrinhavilson01/nds-emulator/
-```
-
-para dentro do projeto Android em:
-
-```
-/home/terrinhavilson01/nds-emulator-android/app/src/main/assets/www/
-```
-
-Dica: renomeie a pasta `nds-emulator` para `www` antes de colar no `assets/`.
-
-Ficará assim:
-```
-app/src/main/assets/www/index.html
-app/src/main/assets/www/css/style.css
-app/src/main/assets/www/js/...
-app/src/main/assets/www/manifest.json
-...
-```
-
-O código em `MainActivity.kt` já carrega `file:///android_asset/www/index.html`.
-
-## Passo 2: Abrir no Android Studio
-
-1. Baixe e instale o [Android Studio](https://developer.android.com/studio) (se ainda não tiver).
-2. Abra o Android Studio → **File → Open** → selecione a pasta `nds-emulator-android/`.
-3. Aguarde o Gradle sincronizar e baixar as dependências.
-
-## Passo 3: Gerar o APK
-
-No Android Studio:
-
-1. **Build → Build Bundle(s) / APK(s) → Build APK(s)**
-2. Aguarde a compilação.
-3. O APK será gerado em:
-   ```
-   app/build/outputs/apk/debug/app-debug.apk
-   ```
-4. Transfira o APK para o celular e instale (permita "Fontes desconhecidas" nas configurações do Android).
-
-## Funcionalidades incluídas
-
-- ✅ WebView com JavaScript habilitado
-- ✅ Carrega o emulador de arquivos locais (offline)
-- ✅ Permissão de leitura de armazenamento para abrir ROMs (.nds, .gba, .gbc, .gb)
-- ✅ Seletor de arquivo para o botão "Carregar Jogo" do emulador
-- ✅ Orientação retrato fixa (como o DS)
-- ✅ Botão Voltar do Android navega no histórico do WebView
-
-## Requisitos mínimos
-
-- Android 5.0 (API 21) ou superior
-- Android Studio (Giraffe ou mais recente recomendado)
-- JDK 17
-
-## Observações
-
-- Como este é um emulador **demo** (sem núcleos de emulação nativos compilados), os jogos serão exibidos em modo de demonstração com telas de teste e informações da ROM. Para emulação real, seria necessário integrar núcleos como melonDS (DS) ou mGBA (GBA) via WebAssembly ou JNI.
-- O ícone do app usa o ícone padrão do Android Studio. Você pode substituir `app/src/main/res/mipmap/` pelos seus próprios ícones.
