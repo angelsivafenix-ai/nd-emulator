@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>NDS Emulator - Nintendo DS Style</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+<meta name="theme-color" content="#0078d7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="NDS Emu">
+</head>
+<body>
+
+<!-- ========== CONSOLE PRINCIPAL (estilo Nintendo DS) ========== -->
+<div class="nds-console">
+
+  <!-- Tela Superior -->
+  <div class="screen top-screen" id="top-screen">
+    <div class="screen-inner" id="top-inner">
+      <!-- Conteúdo da tela superior renderizado aqui -->
+      <div id="top-content" class="screen-content"></div>
+    </div>
+    <div class="top-speaker" id="top-speaker"></div>
+    <div class="top-camera" id="top-camera"></div>
+  </div>
+
+  <!-- Tela Inferior (Touch) -->
+  <div class="screen bottom-screen" id="bottom-screen">
+    <div class="screen-inner" id="bottom-inner">
+      <div id="bottom-content" class="screen-content"></div>
+    </div>
+    <div class="bottom-mic" id="bottom-mic"></div>
+  </div>
+
+  <!-- Controles físicos (ilustração) -->
+  <div class="controls-illustration">
+    <div class="d-pad">
+      <div class="dpad-up"></div>
+      <div class="dpad-down"></div>
+      <div class="dpad-left"></div>
+      <div class="dpad-right"></div>
+    </div>
+    <div class="buttons">
+      <div class="btn btn-y">Y</div>
+      <div class="btn btn-x">X</div>
+      <div class="btn btn-b">B</div>
+      <div class="btn btn-a">A</div>
+      <div class="btn btn-start">START</div>
+      <div class="btn btn-select">SELECT</div>
+    </div>
+    <div class="shoulders">
+      <div class="btn shoulder L">L</div>
+      <div class="btn shoulder R">R</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ========== OVERLAY: MENU DO SISTEMA (firmware style) ========== -->
+<div id="system-menu" class="system-menu hidden">
+  <div class="menu-header">
+    <div class="menu-logo">NINTENDO<br>DS</div>
+    <div class="menu-clock" id="menu-clock">--:--</div>
+    <div class="menu-date" id="menu-date">--/--/----</div>
+  </div>
+
+  <div class="menu-body">
+    <!-- Ícones de boot (tela touch inferior emulação) -->
+    <div class="menu-icons" id="menu-icons">
+      <!-- preenchido por JS -->
+    </div>
+  </div>
+
+  <div class="menu-footer">
+    <div id="menu-status">Pronto</div>
+  </div>
+</div>
+
+<!-- ========== OVERLAY: CARREGADOR DE ROM ========== -->
+<div id="rom-loader" class="rom-loader hidden">
+  <div class="rom-loader-card">
+    <h2>Carregar Jogo</h2>
+    <p>Selecione uma ROM (.nds, .gba, .gbc, .gb)</p>
+    <input type="file" id="file-input" accept=".nds,.gba,.gbc,.gb">
+    <div class="rom-info" id="rom-info"></div>
+    <div class="rom-actions">
+      <button class="btn-primary" id="btn-load">Carregar</button>
+      <button class="btn-secondary" id="btn-cancel">Cancelar</button>
+    </div>
+    <div class="demo-note">
+      <strong>Modo Demo:</strong> sem núcleo de emulação nativo, o emulador exibe telas de teste e informações da ROM.
+    </div>
+  </div>
+</div>
+
+<!-- ========== OVERLAY: CONTROLES TOUCH (mobile) ========== -->
+<div id="touch-controls" class="touch-controls hidden">
+  <div class="touch-dpad">
+    <div class="touch-btn dpad" data-key="ArrowUp">&#9650;</div>
+    <div class="touch-btn dpad" data-key="ArrowDown">&#9660;</div>
+    <div class="touch-btn dpad" data-key="ArrowLeft">&#9664;</div>
+    <div class="touch-btn dpad" data-key="ArrowRight">&#9662;</div>
+  </div>
+  <div class="touch-actions">
+    <div class="touch-btn action" data-key="z">A</div>
+    <div class="touch-btn action" data-key="x">B</div>
+    <div class="touch-btn action" data-key="s">Y</div>
+    <div class="touch-btn action" data-key="a">X</div>
+    <div class="touch-btn action" data-key="Enter">START</div>
+    <div class="touch-btn action" data-key="Shift">SELECT</div>
+    <div class="touch-btn shoulder" data-key="l">L</div>
+    <div class="touch-btn shoulder" data-key="r">R</div>
+  </div>
+</div>
+
+<script src="js/core.js"></script>
+<script src="js/rom-loader.js"></script>
+<script src="js/systems/ds.js"></script>
+<script src="js/systems/gba.js"></script>
+<script src="js/systems/gbc.js"></script>
+<script src="js/ui/menu.js"></script>
+<script src="js/ui/controls.js"></script>
+<script src="js/main.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./service-worker.js').catch((err) => {
+      console.log('SW falhou: ', err);
+    });
+  }
+</script>
+</body>
+</html>
