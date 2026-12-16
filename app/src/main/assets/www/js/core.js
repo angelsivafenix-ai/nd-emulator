@@ -71,13 +71,27 @@ const Core = (() => {
   // ===== Input =====
   const keys = new Set();
 
+  // Mapeia identificadores de gamepad para teclas do emulador (configurável pelo usuário)
+  function resolveGamepadKey(rawKey) {
+    if (!rawKey || !rawKey.startsWith('GAMEPAD_')) return rawKey;
+    if (window.Menu && window.Menu.controllerMap) {
+      const mapped = window.Menu.controllerMap[rawKey];
+      if (mapped) return mapped;
+    }
+    return rawKey;
+  }
+
   function onKeyDown(e) {
-    keys.add(e.key);
+    const key = resolveGamepadKey(e.key);
+    keys.add(key);
     // Atalho rápido para carregar ROM
     if (e.key === 'o' || e.key === 'O') Core.openRomLoader();
     if (e.key === 'Escape') Core.returnToMenu();
   }
-  function onKeyUp(e) { keys.delete(e.key); }
+  function onKeyUp(e) {
+    const key = resolveGamepadKey(e.key);
+    keys.delete(key);
+  }
 
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
