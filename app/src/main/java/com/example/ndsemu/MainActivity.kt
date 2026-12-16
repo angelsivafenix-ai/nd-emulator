@@ -2,10 +2,13 @@ package com.example.ndsemu
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.AsyncTask
 import android.os.Bundle
+import android.view.KeyEvent
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -15,6 +18,8 @@ import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
@@ -23,6 +28,12 @@ class MainActivity : AppCompatActivity() {
 
     private val REQUEST_FILE_PICKER = 1001
     private val REQUEST_STORAGE_PERMISSION = 1002
+
+    // Configuração do repositório para update checker
+    private val GITHUB_OWNER = "angelsivafenix-ai"
+    private val GITHUB_REPO = "nd-emulator"
+    private val CURRENT_VERSION_CODE = 1
+    private val CURRENT_VERSION_NAME = "1.0.0"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,6 +73,94 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl("file:///android_asset/www/index.html")
 
         requestStoragePermission()
+
+        // Verifica atualizações após 2 segundos
+        checkForUpdates()
+    }
+
+    /**
+     * Verifica se há uma nova versão disponível no GitHub
+     */
+    private fun checkForUpdates() {
+        UpdateCheckTask().execute(
+            "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
+        )
+    }
+
+    private inner class UpdateCheckTask : AsyncTask<String, Void, String>() {
+
+        override fun doInBackground(vararg urls: String): String? {
+            return try {
+                val url = URL(urls[0])
+                val connection = url.openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("Accept", "application/vnd.github+json")
+                connection.setRequestProperty("User-Agent", "NDS-Emulator-Android")
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
+
+                if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                    val inputStream = connection.inputStream
+                    val result = inputStream.bufferedReader().use { it.readText() }
+                    inputStream.close()
+                    result
+                } else {
+                    null
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                null
+            }
+        }
+
+        override fun onPostExecute(result: String?) {
+            super.onPostExecute(result)
+            if (result == null) return
+
+            try {
+                // Faz parse simples do JSON da release
+                val tagName = extractJsonValue(result, "tag_name")
+                val htmlUrl = extractJsonValue(result, "html_url")
+                val body = extractJsonValue(result, "body")
+
+                if (tagName != null) {
+                    // Extrai o número da versão (remove 'v' se houver)
+                    val versionStr = tagName.replace("v", "").trim()
+                    val remoteVersionCode = try {
+                        versionStr.split(".").first().toInt()
+                    } catch (e: NumberFormatException) {
+                        CURRENT_VERSION_CODE
+                    }
+
+                    if (remoteVersionCode > CURRENT_VERSION_CODE) {
+                        showUpdateDialog(tagName, body ?: "", htmlUrl ?: "")
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    private fun extractJsonValue(json: String, key: String): String? {
+        val pattern = "\"$key\"\\s*:\\s*\"([^\"]+)\"".toRegex()
+        val match = pattern.find(json)
+        return match?.groupValues?.get(1)
+    }
+
+    private fun showUpdateDialog(version: String, changelog: String, url: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Atualização disponível")
+            .setMessage("Versão $version está disponível.\n\n$changelog\n\nDeseja atualizar agora?")
+            .setPositiveButton("Atualizar") { _, _ ->
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    data = Uri.parse(url)
+                }
+                startActivity(intent)
+            }
+            .setNegativeButton("Depois") { _, _ -> }
+            .setCancelable(false)
+            .show()
     }
 
     private fun openFilePicker() {
@@ -116,6 +215,58 @@ class MainActivity : AppCompatActivity() {
                 filePathCallback?.onReceiveValue(null)
             }
             filePathCallback = null
+        }
+    }
+
+    // Captura eventos de gamepad Bluetooth e teclado físico
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val jsKey = mapGamepadKey(keyCode)
+        if (jsKey != null) {
+            // Envia o pressionamento de tecla para o JavaScript do emulador
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new KeyboardEvent('keydown', {key: '${jsKey}', bubbles: true}));",
+                    null
+                )
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val jsKey = mapGamepadKey(keyCode)
+        if (jsKey != null) {
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new KeyboardEvent('keyup', {key: '${jsKey}', bubbles: true}));",
+                    null
+                )
+            }
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    // Mapeia keycodes de gamepad/Android para teclas entendidas pelo emulador
+    private fun mapGamepadKey(keyCode: Int): String? {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> "ArrowUp"
+            KeyEvent.KEYCODE_DPAD_DOWN -> "ArrowDown"
+            KeyEvent.KEYCODE_DPAD_LEFT -> "ArrowLeft"
+            KeyEvent.KEYCODE_DPAD_RIGHT -> "ArrowRight"
+            KeyEvent.KEYCODE_DPAD_CENTER -> "Enter"
+            KeyEvent.KEYCODE_BUTTON_A -> "z"      // A do gamepad
+            KeyEvent.KEYCODE_BUTTON_B -> "x"      // B do gamepad
+            KeyEvent.KEYCODE_BUTTON_X -> "s"      // X do gamepad
+            KeyEvent.KEYCODE_BUTTON_Y -> "a"      // Y do gamepad
+            KeyEvent.KEYCODE_BUTTON_L1 -> "l"     // L
+            KeyEvent.KEYCODE_BUTTON_R1 -> "r"     // R
+            KeyEvent.KEYCODE_BUTTON_START -> "Enter"
+            KeyEvent.KEYCODE_BUTTON_SELECT -> "Shift"
+            KeyEvent.KEYCODE_ENTER -> "Enter"
+            KeyEvent.KEYCODE_SPACE -> "z"
+            else -> null
         }
     }
 
