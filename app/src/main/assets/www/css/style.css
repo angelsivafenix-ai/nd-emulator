@@ -241,6 +241,18 @@ html, body {
 }
 
 /* ===== Cards de ROM com capa ===== */
+.rom-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 2px;
+}
+
+.rom-star {
+  font-size: 14px;
+  color: #ffd600;
+}
+
 .rom-card {
   width: 90px;
   height: 110px;
@@ -413,6 +425,38 @@ html, body {
 .touch-btn:active { background: rgba(255,255,255,0.35); border-color: var(--ds-blue); }
 .touch-btn.dpad { border-radius: 12px; width: 56px; height: 56px; font-size: 24px; }
 .touch-btn.shoulder { width: 70px; height: 40px; border-radius: 20px; font-size: 16px; margin-top: 10px; }
+
+/* ===== Splash Screen ===== */
+.splash-screen {
+  position: fixed;
+  inset: 0;
+  background: #1a1a1a;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  transition: opacity 0.5s ease;
+}
+.splash-content {
+  text-align: center;
+}
+.splash-logo {
+  font-size: 48px;
+  font-weight: bold;
+  color: #0078d7;
+  margin-bottom: 8px;
+  font-family: 'Courier New', monospace;
+}
+.splash-text {
+  font-size: 16px;
+  color: #fff;
+  font-family: 'Courier New', monospace;
+}
+.splash-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
 
 /* ===== Mensagens na tela ===== */
 .osd {
