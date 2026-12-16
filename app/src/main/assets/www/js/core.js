@@ -1,0 +1,197 @@
+/* =====================================================================
+   NDS Emulator - Core (núcleo)
+   Gerencia estado, loop principal, renderização nas duas telas e input.
+   ===================================================================== */
+
+const Core = (() => {
+  'use strict';
+
+  const state = {
+    system: null,        // 'nds' | 'gba' | 'gbc' | null
+    rom: null,           // { name, buffer, type, info }
+    running: false,
+    bootMenu: true,      // inicia no menu do sistema
+    fps: 60,
+    lastTime: 0,
+    frameCount: 0,
+    scale: 1,            // escala de renderização (1:1 = 256x192)
+  };
+
+  // Elementos DOM
+  const $top = document.getElementById('top-content');
+  const $bottom = document.getElementById('bottom-content');
+  const $romLoader = document.getElementById('rom-loader');
+  const $systemMenu = document.getElementById('system-menu');
+  const $menuIcons = document.getElementById('menu-icons');
+  $top.width = 256; $top.height = 192;
+  $bottom.width = 256; $bottom.height = 192;
+
+  const ctxTop = $top.getContext('2d', { alpha: false });
+  const ctxBot = $bottom.getContext('2d', { alpha: false });
+
+  // Desenha um quadro em uma tela (pixel-perfect, sem suavizar)
+  function drawScreen(ctx, fn) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, 256, 192);
+    fn(ctx);
+    ctx.restore();
+  }
+
+  // Limpa telas com cor preta
+  function clearScreens() {
+    drawScreen(ctxTop, () => {});
+    drawScreen(ctxBot, () => {});
+  }
+
+  // Preenche tela com cor
+  function fillScreen(ctx, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 256, 192);
+  }
+
+  // Desenha texto centralizado com estilo pixel
+  function drawText(ctx, text, x, y, { color = '#0f0', size = 10, font = 'monospace', align = 'center' } = {}) {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.font = `${size}px ${font}`;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  // Desenha borda estilo NDS
+  function drawBorder(ctx, color = '#333') {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(2, 2, 252, 188);
+  }
+
+  // ===== Input =====
+  const keys = new Set();
+
+  function onKeyDown(e) {
+    keys.add(e.key);
+    // Atalho rápido para carregar ROM
+    if (e.key === 'o' || e.key === 'O') Core.openRomLoader();
+    if (e.key === 'Escape') Core.returnToMenu();
+  }
+  function onKeyUp(e) { keys.delete(e.key); }
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+
+  Core.isKey = (key) => keys.has(key);
+
+  // ===== API pública =====
+
+  Core.state = state;
+
+  Core.init = function () {
+    clearScreens();
+    Menu.init();
+    Controls.init();
+    Core.showSystemMenu();
+    Core.loop(0);
+  };
+
+  Core.loop = function (timestamp) {
+    if (!state.lastTime) state.lastTime = timestamp;
+    const dt = timestamp - state.lastTime;
+    state.lastTime = timestamp;
+
+    // Atualiza núcleo do sistema ativo (se houver)
+    if (state.running && state.system && window[state.system + 'System']) {
+      const sys = window[state.system + 'System'];
+      if (sys.update) sys.update(dt);
+      if (sys.render) sys.render(ctxTop, ctxBot);
+    }
+
+    // Desenha OSD
+    drawOSD();
+
+    state.frameCount++;
+    requestAnimationFrame(Core.loop);
+  };
+
+  function drawOSD() {
+    if (!state.running) return;
+    const info = state.rom ? state.rom.info : {};
+    const sysName = state.system ? state.system.toUpperCase() : '---';
+    const fps = Math.round(1000 / (state.lastTime || 16));
+    drawScreen(ctxTop, (ctx) => {
+      // Overlay discreto no canto da tela superior (apenas info, não afeta a emulação visual)
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(0, 0, 256, 20);
+      ctx.fillStyle = '#0f0';
+      ctx.font = '10px monospace';
+      ctx.fillText(`${sysName} | ${info.name || 'DEMO'} | ${fps} FPS`, 4, 10);
+    });
+  }
+
+  // Carrega uma ROM (arquivo) e escolhe o sistema
+  Core.loadRom = function (file) {
+    return RomLoader.read(file).then((rom) => {
+      state.rom = rom;
+      state.system = rom.type; // 'nds' | 'gba' | 'gbc'
+      state.running = true;
+      state.bootMenu = false;
+
+      // Inicializa sistema específico se existir
+      const sysName = state.system + 'System';
+      if (window[sysName] && window[sysName].init) {
+        window[sysName].init(rom);
+      }
+
+      $romLoader.classList.add('hidden');
+      $systemMenu.classList.add('hidden');
+      Core.updateMenuStatus(`Jogo carregado: ${rom.name}`);
+      return rom;
+    }).catch((err) => {
+      console.error(err);
+      alert('Erro ao carregar ROM: ' + err.message);
+    });
+  };
+
+  Core.openRomLoader = function () {
+    $romLoader.classList.remove('hidden');
+    $systemMenu.classList.add('hidden');
+  };
+
+  Core.returnToMenu = function () {
+    state.running = false;
+    state.system = null;
+    state.rom = null;
+    clearScreens();
+    $systemMenu.classList.remove('hidden');
+    $romLoader.classList.add('hidden');
+    Core.updateMenuStatus('Menu do sistema');
+  };
+
+  Core.updateMenuStatus = function (msg) {
+    const el = document.getElementById('menu-status');
+    if (el) el.textContent = msg;
+  };
+
+  Core.showSystemMenu = function () {
+    $systemMenu.classList.remove('hidden');
+    Menu.renderIcons();
+  };
+
+  // Atalhos de teclado do sistema (quando não está em jogo)
+  window.addEventListener('keydown', (e) => {
+    if (state.bootMenu && !state.running) {
+      Menu.onKeyDown(e);
+    }
+  });
+
+  return Core;
+})();
+
+// Inicia quando o DOM estiver pronto
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => Core.init());
+} else {
+  Core.init();
+}
