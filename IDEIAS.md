@@ -6,16 +6,17 @@
 - Configuração personalizável de controle Bluetooth
 - Update checker integrado (verifica releases no GitHub)
 - PWA ready (manifest + service worker)
+- Botão de reset/reiniciar (tecla R durante o jogo)
+- Tela cheia (oculta status bar e navigation bar)
+- Splash screen (logo NDS ao abrir)
+- Favoritos (estrela ★ nos cards de ROM, salvo no localStorage)
 
 ## 📋 Pendentes (ordem sugerida)
 
 ### Interface e UX
 1. **Tela de configurações** (áudio, brilho, sensibilidade touch)
 2. **Histórico de ROMs recentes** (lista na tela inicial)
-3. **Botão de reset/reiniciar** (voltar ao menu sem fechar o app)
-4. **Tela cheia / ocultar status bar** no Android
-5. **Splash screen** ao abrir o app
-6. **Modo escuro/claro** para o menu do sistema
+3. **Modo escuro/claro** para o menu do sistema
 
 ### Controles
 7. **Layout de controles touch personalizável** (arrastar/reposicionar botões)
