@@ -240,6 +240,59 @@ html, body {
   font-size: 20px;
 }
 
+/* ===== Cards de ROM com capa ===== */
+.rom-card {
+  width: 90px;
+  height: 110px;
+  background: #fff;
+  border: 2px solid #aaa;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s;
+  overflow: hidden;
+}
+.rom-card:hover { transform: translateY(-4px); border-color: var(--ds-blue); }
+.rom-card:active { transform: scale(0.95); }
+
+.rom-cover {
+  width: 86px;
+  height: 70px;
+  background-size: cover;
+  background-position: center;
+  border-bottom: 1px solid #ddd;
+}
+
+.rom-info {
+  padding: 4px 6px;
+  text-align: center;
+}
+
+.rom-name {
+  font-size: 10px;
+  font-weight: bold;
+  color: #333;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 2px;
+}
+
+.rom-system {
+  font-size: 8px;
+  color: #666;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Ajusta grid para caber mais cards */
+.menu-icons {
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  gap: 12px;
+}
+
 .menu-footer {
   padding: 10px 16px;
   background: #d0d0d0;
