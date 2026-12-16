@@ -87,6 +87,7 @@ const Core = (() => {
     // Atalho rápido para carregar ROM
     if (e.key === 'o' || e.key === 'O') Core.openRomLoader();
     if (e.key === 'Escape') Core.returnToMenu();
+    if (e.key === 'r' || e.key === 'R') Core.resetGame();
   }
   function onKeyUp(e) {
     const key = resolveGamepadKey(e.key);
@@ -189,6 +190,21 @@ const Core = (() => {
         console.error(err);
         alert('Erro ao carregar ROM: ' + err.message);
       });
+  };
+
+  // Reinicia o jogo atual
+  Core.resetGame = function () {
+    if (!state.rom) return;
+    const currentRom = state.rom;
+    state.running = false;
+    state.system = null;
+    state.rom = null;
+    clearScreens();
+
+    // Recarrega a mesma ROM
+    setTimeout(() => {
+      Core.loadRomFromName(currentRom.name);
+    }, 100);
   };
 
   // Carrega a lista de ROMs disponíveis
