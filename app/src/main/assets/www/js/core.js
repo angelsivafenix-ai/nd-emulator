@@ -278,36 +278,46 @@ const Core = (() => {
 
   // Carrega uma ROM (arquivo) e escolhe o sistema
   Core.loadRom = function (file) {
-    return RomLoader.read(file).then((rom) => {
-      state.rom = rom;
-      state.system = rom.type; // 'nds' | 'gba' | 'gbc'
-      state.running = true;
-      state.bootMenu = false;
-
-      if ($romLoader) $romLoader.classList.add('hidden');
-      if ($systemMenu) $systemMenu.classList.add('hidden');
-      Core.updateMenuStatus(`Jogo carregado: ${rom.name}`);
-      Core.addRecentRom(rom.name, rom.type);
-
-      // Inicializa o núcleo de emulação com a ROM
-      if (EmulatorCore.isDemo()) {
-        // Modo demo: usa os sistemas ds.js, gba.js, gbc.js
-        const sysName = state.system + 'System';
-        if (window[sysName] && window[sysName].init) {
-          window[sysName].init(rom);
-        }
-      } else {
-        // Modo WASM/JNI: carrega ROM no núcleo real
-        // Converte o buffer da ROM para ArrayBuffer se necessário
-        const romBuffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
-        EmulatorCore.initWithRom({ name: rom.name, type: rom.type, buffer: romBuffer });
+    return RomLoader.read(file).then((result) => {
+      // Se for uma lista de ROMs de ZIP, mostra para o usuário escolher
+      if (result && result.isZipList) {
+        return Core.showZipRomList(result).then((chosenRom) => {
+          if (!chosenRom) throw new Error('Nenhuma ROM selecionada');
+          return Core.finalizeRomLoad(chosenRom);
+        });
       }
-
-      return rom;
+      return Core.finalizeRomLoad(result);
     }).catch((err) => {
       console.error(err);
       alert('Erro ao carregar ROM: ' + err.message);
     });
+  };
+
+  // Finaliza o carregamento de ROM (comum para ZIP e arquivo direto)
+  Core.finalizeRomLoad = function (rom) {
+    state.rom = rom;
+    state.system = rom.type;
+    state.running = true;
+    state.bootMenu = false;
+
+    if ($romLoader) $romLoader.classList.add('hidden');
+    if ($systemMenu) $systemMenu.classList.add('hidden');
+    Core.updateMenuStatus(`Jogo carregado: ${rom.name}`);
+    Core.addRecentRom(rom.name, rom.type);
+
+    // Inicializa o núcleo de emulação com a ROM
+    if (EmulatorCore.isDemo()) {
+      const sysName = state.system + 'System';
+      if (window[sysName] && window[sysName].init) {
+        window[sysName].init(rom);
+      }
+    } else {
+      // Modo WASM/JNI: carrega ROM no núcleo real
+      const romBuffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
+      EmulatorCore.initWithRom({ name: rom.name, type: rom.type, buffer: romBuffer });
+    }
+
+    return rom;
   };
 
   // Carrega uma ROM pelo nome da pasta roms/
@@ -568,6 +578,70 @@ const Core = (() => {
       root.removeAttribute('data-theme');
       document.body.style.background = '#1a1a1a';
     }
+  };
+
+  // Mostra lista de ROMs de um ZIP para o usuário escolher qual carregar
+  Core.showZipRomList = function (zipInfo) {
+    return new Promise((resolve) => {
+      // Cria overlay de seleção
+      const overlay = document.createElement('div');
+      overlay.style.position = 'fixed';
+      overlay.style.inset = '0';
+      overlay.style.background = 'rgba(0,0,0,0.8)';
+      overlay.style.zIndex = '300';
+      overlay.style.display = 'flex';
+      overlay.style.flexDirection = 'column';
+      overlay.style.alignItems = 'center';
+      overlay.style.justifyContent = 'center';
+      overlay.style.fontFamily = 'Courier New, monospace';
+      overlay.style.color = '#fff';
+
+      let html = `
+        <div style="background:#e0e0e0; color:#000; padding:20px; border-radius:8px; max-width:90%; max-height:90%; overflow-y:auto;">
+          <h2 style="margin-top:0; color:#d00;">ZIP: ${zipInfo.zipName}</h2>
+          <p>Selecione uma ROM para carregar:</p>
+          <div style="max-height:300px; overflow-y:auto; border:1px solid #ccc; padding:10px;">
+      `;
+
+      zipInfo.roms.forEach((r, i) => {
+        html += `
+          <div style="padding:8px; border-bottom:1px solid #ccc; cursor:pointer;" onclick="selectZipRom(${i})">
+            <strong>${r.name}</strong> <span style="color:#666; font-size:11px;">(${r.ext})</span>
+          </div>
+        `;
+      });
+
+      html += `
+          </div>
+          <div style="margin-top:15px; text-align:center;">
+            <button onclick="closeZipRomList()" style="padding:8px 16px; background:#d00; color:#fff; border:none; border-radius:4px; cursor:pointer;">Cancelar</button>
+          </div>
+        </div>
+      `;
+
+      overlay.innerHTML = html;
+      document.body.appendChild(overlay);
+
+      // Funções globais temporárias
+      window.selectZipRom = (index) => {
+        const chosen = zipInfo.roms[index];
+        RomLoader.extractFromZip(chosen.entry).then((rom) => {
+          document.body.removeChild(overlay);
+          window.selectZipRom = null;
+          window.closeZipRomList = null;
+          resolve(rom);
+        }).catch((err) => {
+          alert('Erro ao extrair ROM: ' + err.message);
+        });
+      };
+
+      window.closeZipRomList = () => {
+        document.body.removeChild(overlay);
+        window.selectZipRom = null;
+        window.closeZipRomList = null;
+        resolve(null);
+      };
+    });
   };
 
   Core.openRomLoader = function () {
