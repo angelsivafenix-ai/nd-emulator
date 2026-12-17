@@ -14,6 +14,7 @@ const Menu = (() => {
     { id: 'download',  label: 'Download Play', emoji: '📥', action: () => alert('Download Play (demo)') },
     { id: 'gba',       label: 'Slot-2 GBA',   emoji: '🎮', action: () => Core.openRomLoader() },
     { id: 'savestate', label: 'Save States',  emoji: '💾', action: () => Menu.showSaveStateMenu() },
+    { id: 'cheats',    label: 'Cheats',       emoji: '🎯', action: () => Menu.showCheatMenu() },
     { id: 'settings',  label: 'Configuracoes', emoji: '⚙️', action: () => Menu.showControllerConfig() },
     { id: 'alarm',     label: 'Alarme',       emoji: '⏰', action: () => alert('Alarme (demo)') },
     { id: 'user',      label: 'Usuario',      emoji: '👤', action: () => alert('Perfil (demo)') },
@@ -25,6 +26,8 @@ const Menu = (() => {
     // Carrega favoritos
     Menu.favorites = [];
     Menu.loadFavorites();
+    // Carrega cheats
+    Core.loadCheats();
     Menu.currentRomList = [];
     // Relógio e data
     setInterval(() => {
@@ -361,6 +364,111 @@ const Menu = (() => {
         if (!state.running) return;
       }
     });
+  };
+
+  // ===== Cheats Menu =====
+  Menu.showCheatMenu = function () {
+    if (!$icons) return;
+    $icons.innerHTML = '';
+
+    // Título
+    $icons.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align:center; padding: 16px; font-size: 14px; font-weight: bold; color: #333;">
+        Cheats / Codigos
+      </div>
+    `;
+
+    const cheats = Core.getCheats();
+
+    if (!cheats.length) {
+      $icons.innerHTML += `
+        <div style="grid-column: 1 / -1; text-align:center; color:#666; font-size:12px; padding: 20px;">
+          Nenhum codigo cadastrado<br>
+          Toque em "Adicionar" para criar um novo cheat
+        </div>
+      `;
+    } else {
+      cheats.forEach((cheat) => {
+        const el = document.createElement('div');
+        el.className = 'menu-icon cheat-item';
+        el.style.width = '160px';
+        el.style.height = '100px';
+        el.style.flexDirection = 'column';
+        el.style.justifyContent = 'center';
+        el.style.padding = '8px';
+        el.style.background = cheat.enabled ? '#e8f5e9' : '#fff';
+
+        const statusColor = cheat.enabled ? '#4caf50' : '#9e9e9e';
+        const statusText = cheat.enabled ? 'ATIVO' : 'INATIVO';
+
+        el.innerHTML = `
+          <div style="font-size: 11px; font-weight: bold; color: #333; margin-bottom: 2px;">${cheat.name}</div>
+          <div style="font-size: 9px; color: #666; font-family: monospace; margin-bottom: 4px;">${cheat.code}</div>
+          <div style="font-size: 8px; color: ${statusColor}; font-weight: bold; margin-bottom: 6px;">${statusText}</div>
+          <div style="display:flex; gap: 4px;">
+            <button class="cheat-toggle" data-id="${cheat.id}" style="flex:1; font-size:8px; padding:3px; background:${cheat.enabled ? '#f44336' : '#4caf50'}; color:white; border:none; border-radius:3px; cursor:pointer;">${cheat.enabled ? 'Desativar' : 'Ativar'}</button>
+            <button class="cheat-del" data-id="${cheat.id}" style="flex:1; font-size:8px; padding:3px; background:#ff9800; color:white; border:none; border-radius:3px; cursor:pointer;">Excluir</button>
+          </div>
+        `;
+
+        $icons.appendChild(el);
+      });
+    }
+
+    // Botão adicionar
+    const addBtn = document.createElement('div');
+    addBtn.className = 'menu-icon';
+    addBtn.style.gridColumn = '1 / -1';
+    addBtn.style.textAlign = 'center';
+    addBtn.style.padding = '12px';
+    addBtn.innerHTML = '<div style="font-size:11px; color:#2196f3; cursor:pointer;">➕ Adicionar Novo Cheat</div>';
+    addBtn.addEventListener('click', () => {
+      Menu.addCheatDialog();
+    });
+    $icons.appendChild(addBtn);
+
+    // Botão voltar
+    const back = document.createElement('div');
+    back.className = 'menu-icon';
+    back.style.gridColumn = '1 / -1';
+    back.style.textAlign = 'center';
+    back.style.padding = '12px';
+    back.innerHTML = '<div style="font-size:11px; color:#d00;">❌ Voltar</div>';
+    back.addEventListener('click', () => {
+      Menu.renderSystemIcons();
+    });
+    $icons.appendChild(back);
+
+    // Event listeners
+    setTimeout(() => {
+      document.querySelectorAll('.cheat-toggle').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const id = parseInt(btn.dataset.id);
+          const enabled = Core.toggleCheat(id);
+          Menu.showCheatMenu(); // recarrega
+        });
+      });
+      document.querySelectorAll('.cheat-del').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const id = parseInt(btn.dataset.id);
+          Core.removeCheat(id);
+          Menu.showCheatMenu(); // recarrega
+        });
+      });
+    }, 50);
+  };
+
+  Menu.addCheatDialog = function () {
+    const name = prompt('Nome do cheat (ex: Vida Infinita):');
+    if (!name) return;
+    const code = prompt('Codigo do cheat (ex: 12345678):');
+    if (!code) return;
+    const desc = prompt('Descricao (opcional):');
+    const type = prompt('Tipo (Action Replay, GameShark, Codebreaker):', 'Action Replay');
+
+    Core.addCheat(name, code, desc, type || 'Action Replay');
+    Core.updateMenuStatus(`Cheat "${name}" adicionado`);
+    Menu.showCheatMenu();
   };
 
   Menu.onKeyDown = function (e) {
