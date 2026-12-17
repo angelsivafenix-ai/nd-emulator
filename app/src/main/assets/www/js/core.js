@@ -111,6 +111,7 @@ const Core = (() => {
   Core.state = state;
 
   Core.init = function () {
+    Core.loadTheme();
     clearScreens();
     Menu.init();
     Controls.init();
@@ -224,6 +225,7 @@ const Core = (() => {
       $romLoader.classList.add('hidden');
       $systemMenu.classList.add('hidden');
       Core.updateMenuStatus(`Jogo carregado: ${rom.name}`);
+      Core.addRecentRom(rom.name, rom.type);
       return rom;
     }).catch((err) => {
       console.error(err);
@@ -405,6 +407,90 @@ const Core = (() => {
 
   Core.getActiveCheats = function () {
     return Core.cheats.filter((c) => c.enabled);
+  };
+
+  // ===== Tema Escuro/Claro =====
+  Core.theme = 'dark'; // 'dark' ou 'light'
+
+  Core.loadTheme = function () {
+    try {
+      const saved = localStorage.getItem('nds_theme');
+      if (saved) {
+        Core.theme = saved;
+      }
+      Core.applyTheme();
+    } catch (e) {
+      Core.theme = 'dark';
+      Core.applyTheme();
+    }
+  };
+
+  Core.saveTheme = function () {
+    try {
+      localStorage.setItem('nds_theme', Core.theme);
+    } catch (e) {
+      console.log('Não foi salvar tema:', e);
+    }
+  };
+
+  Core.toggleTheme = function () {
+    Core.theme = Core.theme === 'dark' ? 'light' : 'dark';
+    Core.saveTheme();
+    Core.applyTheme();
+    return Core.theme;
+  };
+
+  Core.applyTheme = function () {
+    const root = document.documentElement;
+    if (Core.theme === 'light') {
+      root.setAttribute('data-theme', 'light');
+      document.body.style.background = '#f0f0f0';
+    } else {
+      root.removeAttribute('data-theme');
+      document.body.style.background = '#1a1a1a';
+    }
+  };
+
+  // ===== Histórico de ROMs recentes =====
+  Core.recentRoms = [];
+  const MAX_RECENT = 5;
+
+  Core.loadRecentRoms = function () {
+    try {
+      const saved = localStorage.getItem('nds_recent_roms');
+      if (saved) {
+        Core.recentRoms = JSON.parse(saved);
+      }
+    } catch (e) {
+      Core.recentRoms = [];
+      console.log('Não foi carregar histórico:', e);
+    }
+  };
+
+  Core.saveRecentRoms = function () {
+    try {
+      localStorage.setItem('nds_recent_roms', JSON.stringify(Core.recentRoms));
+    } catch (e) {
+      console.log('Não foi salvar histórico:', e);
+    }
+  };
+
+  Core.addRecentRom = function (romName, romType) {
+    // Remove se já existe
+    Core.recentRoms = Core.recentRoms.filter((r) => r.name !== romName);
+    // Adiciona no início
+    Core.recentRoms.unshift({
+      name: romName,
+      type: romType,
+      timestamp: Date.now()
+    });
+    // Mantém apenas os MAX_RECENT
+    Core.recentRoms = Core.recentRoms.slice(0, MAX_RECENT);
+    Core.saveRecentRoms();
+  };
+
+  Core.getRecentRoms = function () {
+    return Core.recentRoms;
   };
 
   // Carrega a lista de ROMs disponíveis
