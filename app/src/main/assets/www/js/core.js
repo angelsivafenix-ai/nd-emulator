@@ -17,20 +17,31 @@ const Core = (() => {
     scale: 1,            // escala de renderização (1:1 = 256x192)
   };
 
-  // Elementos DOM
-  const $top = document.getElementById('top-content');
-  const $bottom = document.getElementById('bottom-content');
-  const $romLoader = document.getElementById('rom-loader');
-  const $systemMenu = document.getElementById('system-menu');
-  const $menuIcons = document.getElementById('menu-icons');
-  $top.width = 256; $top.height = 192;
-  $bottom.width = 256; $bottom.height = 192;
+  // Elementos DOM - buscados com verificação
+  function $id(id) {
+    return document.getElementById(id);
+  }
 
-  const ctxTop = $top.getContext('2d', { alpha: false });
-  const ctxBot = $bottom.getContext('2d', { alpha: false });
+  const $top = $id('top-content');
+  const $bottom = $id('bottom-content');
+  const $romLoader = $id('rom-loader');
+  const $systemMenu = $id('system-menu');
+  const $menuIcons = $id('menu-icons');
+
+  // Verificar se elementos existem
+  if (!$top || !$bottom) {
+    console.error('Elementos de tela não encontrados!');
+  } else {
+    $top.width = 256; $top.height = 192;
+    $bottom.width = 256; $bottom.height = 192;
+  }
+
+  const ctxTop = $top ? $top.getContext('2d', { alpha: false }) : null;
+  const ctxBot = $bottom ? $bottom.getContext('2d', { alpha: false }) : null;
 
   // Desenha um quadro em uma tela (pixel-perfect, sem suavizar)
   function drawScreen(ctx, fn) {
+    if (!ctx) return;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, 256, 192);
@@ -40,18 +51,20 @@ const Core = (() => {
 
   // Limpa telas com cor preta
   function clearScreens() {
-    drawScreen(ctxTop, () => {});
-    drawScreen(ctxBot, () => {});
+    if (ctxTop) drawScreen(ctxTop, () => {});
+    if (ctxBot) drawScreen(ctxBot, () => {});
   }
 
   // Preenche tela com cor
   function fillScreen(ctx, color) {
+    if (!ctx) return;
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, 256, 192);
   }
 
   // Desenha texto centralizado com estilo pixel
   function drawText(ctx, text, x, y, { color = '#0f0', size = 10, font = 'monospace', align = 'center' } = {}) {
+    if (!ctx) return;
     ctx.save();
     ctx.fillStyle = color;
     ctx.font = `${size}px ${font}`;
@@ -63,9 +76,40 @@ const Core = (() => {
 
   // Desenha borda estilo NDS
   function drawBorder(ctx, color = '#333') {
+    if (!ctx) return;
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
     ctx.strokeRect(2, 2, 252, 188);
+  }
+
+  // Desenha tela de boas-vindas quando não há ROM
+  function drawWelcomeScreen(ctx) {
+    if (!ctx) return;
+    fillScreen(ctx, '#0a0a2a');
+    drawBorder(ctx, '#333');
+
+    // Título
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 16px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('NINTENDO DS', 128, 60);
+
+    ctx.font = '12px monospace';
+    ctx.fillStyle = '#0f0';
+    ctx.fillText('EMULADOR NDS', 128, 90);
+
+    ctx.fillStyle = '#fff';
+    ctx.fillText('Carregue uma ROM para jogar', 128, 110);
+
+    ctx.fillStyle = '#888';
+    ctx.font = '10px monospace';
+    ctx.fillText('Menu: Configurar Controle -> Carregar Jogo', 128, 140);
+    ctx.fillText('Ou use o botão de arquivo no Android', 128, 155);
+
+    // Instruções de controles
+    ctx.fillStyle = '#666';
+    ctx.fillText('A=Z  B=X  START=Enter', 128, 175);
+    ctx.fillText('SELECT=Shift  L=L  R=R', 128, 185);
   }
 
   // ===== Input =====
@@ -101,8 +145,10 @@ const Core = (() => {
     keys.delete(key);
   }
 
-  window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+  }
 
   Core.isKey = (key) => keys.has(key);
 
@@ -111,12 +157,21 @@ const Core = (() => {
   Core.state = state;
 
   Core.init = function () {
-    Core.loadTheme();
-    clearScreens();
-    Menu.init();
-    Controls.init();
-    Core.showSystemMenu();
-    Core.loop(0);
+    try {
+      Core.loadTheme();
+      clearScreens();
+      Menu.init();
+      Controls.init();
+      Core.showSystemMenu();
+      // Desenhar tela de boas-vindas nas telas do emulador
+      if (ctxTop) drawWelcomeScreen(ctxTop);
+      if (ctxBot) drawWelcomeScreen(ctxBot);
+      Core.loop(0);
+    } catch (e) {
+      console.error('Erro ao iniciar Core:', e);
+      // Tentar mostrar menu mesmo com erro
+      if ($systemMenu) $systemMenu.classList.remove('hidden');
+    }
   };
 
   Core.loop = function (timestamp) {
@@ -129,6 +184,10 @@ const Core = (() => {
       const sys = window[state.system + 'System'];
       if (sys.update) sys.update(dt);
       if (sys.render) sys.render(ctxTop, ctxBot);
+    } else if (!state.running) {
+      // Quando não está executando um jogo, desenhar tela de boas-vindas
+      if (ctxTop) drawWelcomeScreen(ctxTop);
+      if (ctxBot) drawWelcomeScreen(ctxBot);
     }
 
     // Desenha OSD
@@ -142,7 +201,7 @@ const Core = (() => {
   };
 
   function drawOSD() {
-    if (!state.running) return;
+    if (!state.running || !ctxTop) return;
     const info = state.rom ? state.rom.info : {};
     const sysName = state.system ? state.system.toUpperCase() : '---';
     const fps = Math.round(1000 / (state.lastTime || 16));
@@ -158,7 +217,7 @@ const Core = (() => {
 
   // Overlay de Save States na tela inferior durante o jogo
   function drawSaveStateOverlay() {
-    if (!state.running) return;
+    if (!state.running || !ctxBot) return;
 
     drawScreen(ctxBot, (ctx) => {
       // Fundo semitransparente
@@ -222,8 +281,8 @@ const Core = (() => {
         window[sysName].init(rom);
       }
 
-      $romLoader.classList.add('hidden');
-      $systemMenu.classList.add('hidden');
+      if ($romLoader) $romLoader.classList.add('hidden');
+      if ($systemMenu) $systemMenu.classList.add('hidden');
       Core.updateMenuStatus(`Jogo carregado: ${rom.name}`);
       Core.addRecentRom(rom.name, rom.type);
       return rom;
@@ -310,8 +369,8 @@ const Core = (() => {
       state.running = true;
       state.bootMenu = false;
 
-      $romLoader.classList.add('hidden');
-      $systemMenu.classList.add('hidden');
+      if ($romLoader) $romLoader.classList.add('hidden');
+      if ($systemMenu) $systemMenu.classList.add('hidden');
 
       // Inicializa sistema específico
       const sysName = state.system + 'System';
@@ -409,48 +468,6 @@ const Core = (() => {
     return Core.cheats.filter((c) => c.enabled);
   };
 
-  // ===== Tema Escuro/Claro =====
-  Core.theme = 'dark'; // 'dark' ou 'light'
-
-  Core.loadTheme = function () {
-    try {
-      const saved = localStorage.getItem('nds_theme');
-      if (saved) {
-        Core.theme = saved;
-      }
-      Core.applyTheme();
-    } catch (e) {
-      Core.theme = 'dark';
-      Core.applyTheme();
-    }
-  };
-
-  Core.saveTheme = function () {
-    try {
-      localStorage.setItem('nds_theme', Core.theme);
-    } catch (e) {
-      console.log('Não foi salvar tema:', e);
-    }
-  };
-
-  Core.toggleTheme = function () {
-    Core.theme = Core.theme === 'dark' ? 'light' : 'dark';
-    Core.saveTheme();
-    Core.applyTheme();
-    return Core.theme;
-  };
-
-  Core.applyTheme = function () {
-    const root = document.documentElement;
-    if (Core.theme === 'light') {
-      root.setAttribute('data-theme', 'light');
-      document.body.style.background = '#f0f0f0';
-    } else {
-      root.removeAttribute('data-theme');
-      document.body.style.background = '#1a1a1a';
-    }
-  };
-
   // ===== Histórico de ROMs recentes =====
   Core.recentRoms = [];
   const MAX_RECENT = 5;
@@ -493,7 +510,75 @@ const Core = (() => {
     return Core.recentRoms;
   };
 
-  // Carrega a lista de ROMs disponíveis
+  // ===== Tema Escuro/Claro =====
+  Core.theme = 'dark'; // 'dark' ou 'light'
+
+  Core.loadTheme = function () {
+    try {
+      const saved = localStorage.getItem('nds_theme');
+      if (saved) {
+        Core.theme = saved;
+      }
+      Core.applyTheme();
+    } catch (e) {
+      Core.theme = 'dark';
+      Core.applyTheme();
+    }
+  };
+
+  Core.saveTheme = function () {
+    try {
+      localStorage.setItem('nds_theme', Core.theme);
+    } catch (e) {
+      console.log('Não foi salvar tema:', e);
+    }
+  };
+
+  Core.toggleTheme = function () {
+    Core.theme = Core.theme === 'dark' ? 'light' : 'dark';
+    Core.saveTheme();
+    Core.applyTheme();
+    return Core.theme;
+  };
+
+  Core.applyTheme = function () {
+    const root = document.documentElement;
+    if (Core.theme === 'light') {
+      root.setAttribute('data-theme', 'light');
+      document.body.style.background = '#f0f0f0';
+    } else {
+      root.removeAttribute('data-theme');
+      document.body.style.background = '#1a1a1a';
+    }
+  };
+
+  Core.openRomLoader = function () {
+    if ($romLoader) $romLoader.classList.remove('hidden');
+    if ($systemMenu) $systemMenu.classList.add('hidden');
+  };
+
+  Core.returnToMenu = function () {
+    state.running = false;
+    state.system = null;
+    state.rom = null;
+    clearScreens();
+    if ($systemMenu) $systemMenu.classList.remove('hidden');
+    if ($romLoader) $romLoader.classList.add('hidden');
+    Core.updateMenuStatus('Menu do sistema');
+  };
+
+  Core.updateMenuStatus = function (msg) {
+    const el = $id('menu-status');
+    if (el) el.textContent = msg;
+  };
+
+  Core.showSystemMenu = function () {
+    if ($systemMenu) $systemMenu.classList.remove('hidden');
+    if ($romLoader) $romLoader.classList.add('hidden');
+    if (Menu.renderSystemIcons) Menu.renderSystemIcons();
+    Core.loadRomList();
+  };
+
   Core.loadRomList = function () {
     return fetch('roms/roms.json')
       .then((r) => {
@@ -510,38 +595,14 @@ const Core = (() => {
       });
   };
 
-  Core.openRomLoader = function () {
-    $romLoader.classList.remove('hidden');
-    $systemMenu.classList.add('hidden');
-  };
-
-  Core.returnToMenu = function () {
-    state.running = false;
-    state.system = null;
-    state.rom = null;
-    clearScreens();
-    $systemMenu.classList.remove('hidden');
-    $romLoader.classList.add('hidden');
-    Core.updateMenuStatus('Menu do sistema');
-  };
-
-  Core.updateMenuStatus = function (msg) {
-    const el = document.getElementById('menu-status');
-    if (el) el.textContent = msg;
-  };
-
-  Core.showSystemMenu = function () {
-    $systemMenu.classList.remove('hidden');
-    if (Menu.renderSystemIcons) Menu.renderSystemIcons();
-    Core.loadRomList();
-  };
-
   // Atalhos de teclado do sistema (quando não está em jogo)
-  window.addEventListener('keydown', (e) => {
-    if (state.bootMenu && !state.running) {
-      Menu.onKeyDown(e);
-    }
-  });
+  if (typeof window !== 'undefined') {
+    window.addEventListener('keydown', (e) => {
+      if (state.bootMenu && !state.running) {
+        Menu.onKeyDown(e);
+      }
+    });
+  }
 
   return Core;
 })();
