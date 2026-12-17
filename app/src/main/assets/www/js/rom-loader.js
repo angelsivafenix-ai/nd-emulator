@@ -7,12 +7,26 @@
 const RomLoader = (() => {
   'use strict';
 
-  // Lê um arquivo File e retorna um objeto ROM
+  // Detecta se o arquivo é um ZIP (magic bytes "PK")
+  function isZipBuffer(buffer) {
+    return buffer.length >= 4 &&
+      buffer[0] === 0x50 && buffer[1] === 0x4B &&
+      buffer[2] === 0x03 && buffer[3] === 0x04;
+  }
+
+  // Lê um arquivo File e retorna um objeto ROM ou lista de ROMs (se ZIP)
   RomLoader.read = function (file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {
         const buffer = new Uint8Array(e.target.result);
+
+        // Se for um ZIP, lista os ROMs dentro
+        if (isZipBuffer(buffer)) {
+          resolveZip(buffer, file.name).then(resolve).catch(reject);
+          return;
+        }
+
         const rom = parseRom(file.name, buffer);
         resolve(rom);
       };
@@ -20,6 +34,69 @@ const RomLoader = (() => {
       reader.readAsArrayBuffer(file);
     });
   };
+
+  // Extrai ROMs de um arquivo ZIP usando JSZip
+  function resolveZip(buffer, zipName) {
+    return new Promise((resolve, reject) => {
+      if (typeof JSZip === 'undefined') {
+        reject(new Error('Biblioteca JSZip não carregada'));
+        return;
+      }
+
+      JSZip.loadAsync(buffer).then((zip) => {
+        const romFiles = [];
+        zip.forEach((relativePath, zipEntry) => {
+          if (zipEntry.dir) return;
+          const ext = relativePath.split('.').pop().toLowerCase();
+          if (ext === 'nds' || ext === 'gba' || ext === 'gbc' || ext === 'gb') {
+            romFiles.push({ name: relativePath, entry: zipEntry });
+          }
+        });
+
+        if (romFiles.length === 0) {
+          reject(new Error('Nenhuma ROM (.nds, .gba, .gbc, .gb) encontrada no ZIP'));
+          return;
+        }
+
+        if (romFiles.length === 1) {
+          // Só uma ROM, extrai diretamente
+          romFiles[0].entry.async('uint8array').then((data) => {
+            const rom = parseRom(romFiles[0].name, data);
+            rom.isFromZip = true;
+            rom.zipName = zipName;
+            resolve(rom);
+          }).catch(reject);
+        } else {
+          // Múltiplas ROMs, retorna lista para o usuário escolher
+          resolve({
+            isZipList: true,
+            zipName: zipName,
+            roms: romFiles.map((r) => ({
+              name: r.name,
+              ext: r.name.split('.').pop().toUpperCase(),
+              entry: r.entry
+            }))
+          });
+        }
+      }).catch((err) => reject(new Error('Erro ao abrir ZIP: ' + err.message)));
+    });
+  }
+
+  // Extrai uma ROM específica de um ZIP já carregado
+  RomLoader.extractFromZip = function (zipEntry) {
+    return new Promise((resolve, reject) => {
+      if (!zipEntry) {
+        reject(new Error('Entrada do ZIP inválida'));
+        return;
+      }
+      zipEntry.async('uint8array').then((data) => {
+        const name = zipEntry.name;
+        const rom = parseRom(name, data);
+        rom.isFromZip = true;
+        resolve(rom);
+      }).catch(reject);
+    });
+  }
 
   // Detecta tipo pela extensão e pelos magic bytes do cabeçalho
   function parseRom(name, buffer) {
