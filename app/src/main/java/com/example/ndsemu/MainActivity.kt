@@ -6,7 +6,6 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.AsyncTask
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
@@ -20,6 +19,10 @@ import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -92,52 +95,39 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Verifica se há uma nova versão disponível no GitHub
+     * Verifica se há uma nova versão disponível no GitHub (usando Coroutines)
      */
     private fun checkForUpdates() {
-        UpdateCheckTask().execute(
-            "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
-        )
-    }
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val url = URL("https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest")
+                    val connection = url.openConnection() as HttpURLConnection
+                    connection.requestMethod = "GET"
+                    connection.setRequestProperty("Accept", "application/vnd.github+json")
+                    connection.setRequestProperty("User-Agent", "NDS-Emulator-Android")
+                    connection.connectTimeout = 10000
+                    connection.readTimeout = 10000
 
-    private inner class UpdateCheckTask : AsyncTask<String, Void, String>() {
-
-        override fun doInBackground(vararg urls: String): String? {
-            return try {
-                val url = URL(urls[0])
-                val connection = url.openConnection() as HttpURLConnection
-                connection.requestMethod = "GET"
-                connection.setRequestProperty("Accept", "application/vnd.github+json")
-                connection.setRequestProperty("User-Agent", "NDS-Emulator-Android")
-                connection.connectTimeout = 10000
-                connection.readTimeout = 10000
-
-                if (connection.responseCode == HttpURLConnection.HTTP_OK) {
-                    val inputStream = connection.inputStream
-                    val result = inputStream.bufferedReader().use { it.readText() }
-                    inputStream.close()
-                    result
-                } else {
+                    if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                        connection.inputStream.bufferedReader().use { it.readText() }
+                    } else {
+                        null
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
                     null
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                null
             }
-        }
 
-        override fun onPostExecute(result: String?) {
-            super.onPostExecute(result)
-            if (result == null) return
+            if (result == null) return@launch
 
             try {
-                // Faz parse simples do JSON da release
                 val tagName = extractJsonValue(result, "tag_name")
                 val htmlUrl = extractJsonValue(result, "html_url")
                 val body = extractJsonValue(result, "body")
 
                 if (tagName != null) {
-                    // Extrai o número da versão (remove 'v' se houver)
                     val versionStr = tagName.replace("v", "").trim()
                     val remoteVersionCode = try {
                         versionStr.split(".").first().toInt()
