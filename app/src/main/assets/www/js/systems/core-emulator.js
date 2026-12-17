@@ -195,6 +195,113 @@ const EmulatorCore = (() => {
     return cores;
   };
 
+  // ===== TEMPLATE: Integração WASM (melonDS/mGBA) =====
+  // Quando você tiver os arquivos .wasm compilados, substitua as funções
+  // abaixo por chamadas reais ao módulo WASM.
+
+  EmulatorCore.initWasmCore = async function (coreName, romBuffer, biosBuffers) {
+    console.log(`Inicializando núcleo WASM: ${coreName}`);
+
+    // 1. Carregar módulo WASM
+    const wasmUrl = coreName === 'melonDS' ? WASM_PATHS.melonDS : WASM_PATHS.mGBA;
+    const module = await EmulatorCore.loadWasmModule(coreName, wasmUrl);
+    if (!module) {
+      throw new Error(`Falha ao carregar módulo WASM: ${coreName}`);
+    }
+
+    // 2. Criar memória compartilhada para o WASM
+    const wasmMemory = module.instance.exports.memory || module.memory;
+
+    // 3. Copiar ROM para a memória WASM
+    // Nota: Ajuste o offset de acordo com o seu núcleo WASM
+    const romOffset = 0x10000; // Exemplo - ajuste conforme necessário
+    new Uint8Array(wasmMemory.buffer).set(new Uint8Array(romBuffer), romOffset);
+
+    // 4. Copiar BIOS para a memória WASM (se fornecida)
+    if (biosBuffers) {
+      let biosOffset = 0x20000;
+      for (const [name, buffer] of Object.entries(biosBuffers)) {
+        new Uint8Array(wasmMemory.buffer).set(new Uint8Array(buffer), biosOffset);
+        biosOffset += buffer.byteLength;
+      }
+    }
+
+    // 5. Chamar função de inicialização do WASM
+    // Exemplo: module.instance.exports.emu_init(romOffset, romBuffer.byteLength);
+    // Ajuste conforme a API do seu núcleo WASM
+    if (module.instance.exports.emu_init) {
+      module.instance.exports.emu_init(romOffset, romBuffer.byteLength);
+    }
+
+    // 6. Configurar interface do núcleo
+    coreInterface.init = (rom) => {
+      console.log(`Núcleo ${coreName} inicializado com ROM: ${rom.name}`);
+    };
+
+    coreInterface.update = (dt) => {
+      // Chamar step do emulador WASM
+      // Exemplo: module.instance.exports.emu_step(dt);
+      if (module.instance.exports.emu_step) {
+        module.instance.exports.emu_step(dt);
+      }
+    };
+
+    coreInterface.render = (ctxTop, ctxBot) => {
+      // Ler framebuffer do WASM e desenhar no Canvas
+      // Exemplo: const fb = module.instance.exports.get_framebuffer();
+      // Desenhar fb no ctxTop e ctxBot
+      if (module.instance.exports.get_framebuffer_top) {
+        const fbPtr = module.instance.exports.get_framebuffer_top();
+        drawFramebuffer(ctxTop, fbPtr, wasmMemory);
+      }
+      if (module.instance.exports.get_framebuffer_bottom) {
+        const fbPtr = module.instance.exports.get_framebuffer_bottom();
+        drawFramebuffer(ctxBot, fbPtr, wasmMemory);
+      }
+    };
+
+    coreInterface.loadRom = (arrayBuffer) => {
+      new Uint8Array(wasmMemory.buffer).set(new Uint8Array(arrayBuffer), romOffset);
+      if (module.instance.exports.emu_load_rom) {
+        module.instance.exports.emu_load_rom(romOffset, arrayBuffer.byteLength);
+      }
+      return Promise.resolve();
+    };
+
+    coreInterface.saveState = (slot) => {
+      // Salvar estado do emulador WASM
+      // Exemplo: const size = module.instance.exports.emu_save_state(slot, ptr);
+      console.log(`Save state slot ${slot} (WASM)`);
+      return null;
+    };
+
+    coreInterface.loadState = (slot, arrayBuffer) => {
+      // Carregar estado do emulador WASM
+      console.log(`Load state slot ${slot} (WASM)`);
+    };
+
+    coreInterface.cheat = (code, type, enabled) => {
+      // Aplicar cheat no emulador WASM
+      console.log(`Cheat ${enabled ? 'ativado' : 'desativado'}: ${code} (${type})`);
+    };
+
+    coreInterface.shutdown = () => {
+      console.log(`Núcleo ${coreName} desligado`);
+    };
+
+    console.log(`Núcleo WASM ${coreName} pronto`);
+  };
+
+  // Desenhar framebuffer do WASM no Canvas (template)
+  function drawFramebuffer(ctx, ptr, memory) {
+    // Exemplo: framebuffer RGBA 256x192
+    const width = 256;
+    const height = 192;
+    const fb = new Uint8ClampedArray(memory.buffer, ptr, width * height * 4);
+    const imageData = new ImageData(fb, width, height);
+    ctx.putImageData(imageData, 0, 0);
+  }
+
   return EmulatorCore;
 })();
 
