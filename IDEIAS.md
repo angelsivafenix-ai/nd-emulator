@@ -12,13 +12,13 @@
 - Favoritos (estrela ★ nos cards de ROM, salvo no localStorage)
 - Save States: 4 slots, menu dedicado, atalhos S (salvar) e L (carregar), overlay na tela inferior
 - Cheats/Códigos: adicionar, ativar/desativar, excluir (Action Replay, GameShark, Codebreaker), exibição durante o jogo
+- Jogos Recentes: histórico dos últimos 5 jogos carregados
+- Modo Escuro/Claro: alternar tema, ícone no menu (🌙/☀️)
 
 ## 📋 Pendentes (ordem sugerida)
 
 ### Interface e UX
 1. **Tela de configurações** (áudio, brilho, sensibilidade touch)
-2. **Histórico de ROMs recentes** (lista na tela inicial)
-3. **Modo escuro/claro** para o menu do sistema
 
 ### Controles
 7. **Layout de controles touch personalizável** (arrastar/reposicionar botões)
