@@ -11,6 +11,7 @@
 - Splash screen (logo NDS ao abrir)
 - Favoritos (estrela ★ nos cards de ROM, salvo no localStorage)
 - Save States: 4 slots, menu dedicado, atalhos S (salvar) e L (carregar), overlay na tela inferior
+- Cheats/Códigos: adicionar, ativar/desativar, excluir (Action Replay, GameShark, Codebreaker), exibição durante o jogo
 
 ## 📋 Pendentes (ordem sugerida)
 
@@ -27,8 +28,7 @@
 ### Funcionalidades
 10. **Gerenciador de arquivos interno** (navegar pastas para escolher ROM)
 11. **Suporte a ROMs compactadas** (.zip, .7z, .rar)
-12. **Cheats/códigos** (Action Replay, GameShark)
-13. **Favoritos** (marcar ROMs como favoritas - já implementado)
+12. **Favoritos** (marcar ROMs como favoritas - já implementado)
 
 ### Técnico
 15. **Substituir AsyncTask por Coroutines** (menos warnings, mais moderno)
