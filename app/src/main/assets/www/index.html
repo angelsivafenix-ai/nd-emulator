@@ -92,7 +92,7 @@
   <div class="rom-loader-card">
     <h2>Carregar Jogo</h2>
     <p>Selecione uma ROM (.nds, .gba, .gbc, .gb)</p>
-    <input type="file" id="file-input" accept=".nds,.gba,.gbc,.gb">
+    <input type="file" id="file-input" accept=".nds,.gba,.gbc,.gb,.zip">
     <div class="rom-info" id="rom-info"></div>
     <div class="rom-actions">
       <button class="btn-primary" id="btn-load">Carregar</button>
@@ -124,6 +124,7 @@
   </div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="js/systems/core-emulator.js"></script>
 <script src="js/core.js"></script>
 <script src="js/rom-loader.js"></script>
