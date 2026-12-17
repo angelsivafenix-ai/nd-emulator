@@ -39,12 +39,12 @@
 6. **Testes automatizados** ✅ IMPLEMENTADO (Jest + GitHub Actions)
 
 ### Emulação
-9. **Compilar núcleos WASM reais** (melonDS/mGBA - repositórios clonados, scripts prontos, falta apenas rodar o emscripten)
-10. **Obter BIOS legalmente** (extrair do seu próprio console via extract-bios.sh)
+9. **Compilar núcleos WASM reais** (scripts prontos em assets/wasm/build-*.sh, repositórios clonados, falta apenas rodar o emscripten localmente)
+10. **Obter BIOS legalmente** (scripts prontos em assets/bios/extract-bios.sh)
 11. **Multijogador local** (via Wi-Fi/Bluetooth entre dispositivos)
 
 ---
 
 **Arquivo criado em:** /home/terrinhavilson01/nds-emulator-android/IDEIAS.md
 **Projeto:** https://github.com/angelsivafenix-ai/nd-emulator
-**Última atualização:** v2.3.0 - Testes automatizados (Jest + GitHub Actions)
+**Última atualização:** v2.4.0 - Scripts de automação WASM prontos
