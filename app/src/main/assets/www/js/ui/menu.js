@@ -19,6 +19,7 @@ const Menu = (() => {
     { id: 'theme',     label: 'Tema',         emoji: '🌙', action: () => Menu.toggleTheme() },
     { id: 'settings',  label: 'Configuracoes', emoji: '⚙️', action: () => Menu.showSettingsMenu() },
     { id: 'filemgr',   label: 'Gerenciador de Arquivos', emoji: '📁', action: () => Menu.showFileManager() },
+    { id: 'core',      label: 'Núcleo de Emulação', emoji: '🔧', action: () => Menu.showCoreMenu() },
     { id: 'alarm',     label: 'Alarme',       emoji: '⏰', action: () => alert('Alarme (demo)') },
     { id: 'user',      label: 'Usuario',      emoji: '👤', action: () => alert('Perfil (demo)') },
   ];
@@ -790,6 +791,103 @@ const Menu = (() => {
       Menu.renderSystemIcons();
     });
     $icons.appendChild(back2);
+  };
+
+  // ===== Núcleo de Emulação (Demo / WASM / JNI) =====
+  Menu.showCoreMenu = function () {
+    if (!$icons) return;
+    $icons.innerHTML = '';
+
+    // Título
+    $icons.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align:center; padding: 16px; font-size: 14px; font-weight: bold; color: #333;">
+        Núcleo de Emulação
+      </div>
+    `;
+
+    const currentMode = EmulatorCore.getMode();
+    const modeNames = { demo: 'Demo (Telas de Teste)', wasm: 'WASM (melonDS/mGBA)', jni: 'JNI (Nativo)' };
+
+    // Lista de núcleos disponíveis
+    const cores = [
+      { id: 'demo', name: 'Demo (Telas de Teste)', emoji: '🎮', desc: 'Modo de demonstração sem emulação real' },
+      { id: 'wasm', name: 'WASM melonDS/mGBA', emoji: '⚡', desc: 'Emulação real via WebAssembly (arquivos .wasm necessários)' },
+      { id: 'jni',  name: 'JNI Nativo (Android)', emoji: '📱', desc: 'Emulação nativa via Android NDK (em desenvolvimento)' }
+    ];
+
+    cores.forEach((core) => {
+      const isActive = core.id === currentMode;
+      const emoji = isActive ? '✅' : core.emoji;
+      const bgColor = isActive ? '#e8f5e9' : '#fff';
+
+      const el = document.createElement('div');
+      el.className = 'menu-icon core-item';
+      el.style.width = '100%';
+      el.style.height = '90px';
+      el.style.flexDirection = 'row';
+      el.style.justifyContent = 'space-between';
+      el.style.alignItems = 'center';
+      el.style.padding = '0 16px';
+      el.style.background = bgColor;
+      el.style.border = isActive ? '2px solid #4caf50' : '2px solid #aaa';
+      el.style.borderRadius = '8px';
+
+      el.innerHTML = `
+        <div style="flex:1; display:flex; align-items:center; gap:10px;">
+          <span style="font-size:24px;">${emoji}</span>
+          <div>
+            <div style="font-size:12px; font-weight:bold; color:#333;">${core.name}</div>
+            <div style="font-size:9px; color:#666;">${core.desc}</div>
+          </div>
+        </div>
+        <div style="font-size:11px; font-weight:bold; color:${isActive ? '#4caf50' : '#999'};">
+          ${isActive ? 'ATIVO' : 'Selecionar'}
+        </div>
+      `;
+
+      el.addEventListener('click', () => {
+        if (core.id === 'wasm') {
+          EmulatorCore.checkWasmSupport().then((supported) => {
+            if (!supported) {
+              alert('Seu navegador/Android WebView não suporta WebAssembly.\nAtualize o Android ou use o modo Demo.');
+              return;
+            }
+            alert('Para usar o núcleo WASM, você precisa:\n1. Compilar melonDS/mGBA para .wasm\n2. Colocar em assets/wasm/\n3. Reiniciar o app');
+          });
+        } else if (core.id === 'jni') {
+          alert('O núcleo JNI nativo requer compilação Android NDK.\nEste recurso estará disponível em uma versão futura.');
+        } else {
+          EmulatorCore.setMode(core.id);
+          Core.updateMenuStatus(`Núcleo alterado para: ${core.name}`);
+          Menu.showCoreMenu(); // recarrega para mostrar o ativo
+        }
+      });
+
+      $icons.appendChild(el);
+    });
+
+    // Informações sobre WASM
+    $icons.innerHTML += `
+      <div style="grid-column: 1 / -1; padding: 12px; font-size: 10px; color: #666; background: #f5f5f5; border-top: 1px solid #ddd;">
+        <b>Para usar WASM no futuro:</b><br>
+        1. Compile melonDS/mGBA para WebAssembly<br>
+        2. Coloque .wasm em: assets/wasm/<br>
+        3. Coloque BIOS em: assets/bios/<br>
+        4. Reinicie o app e selecione WASM aqui
+      </div>
+    `;
+
+    // Botão voltar
+    const back = document.createElement('div');
+    back.className = 'menu-icon';
+    back.style.gridColumn = '1 / -1';
+    back.style.textAlign = 'center';
+    back.style.padding = '12px';
+    back.innerHTML = '<div style="font-size:11px; color:#d00;">❌ Voltar</div>';
+    back.addEventListener('click', () => {
+      Menu.renderSystemIcons();
+    });
+    $icons.appendChild(back);
   };
 
   Menu.onKeyDown = function (e) {
