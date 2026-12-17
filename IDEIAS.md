@@ -36,7 +36,7 @@
 
 ### Técnico
 5. **Suporte a múltiplos idiomas** (português, inglês, espanhol)
-6. **Testes automatizados** (unitários e de interface)
+6. **Testes automatizados** ✅ IMPLEMENTADO (Jest + GitHub Actions)
 
 ### Emulação
 9. **Compilar núcleos WASM reais** (melonDS/mGBA - repositórios clonados, scripts prontos, falta apenas rodar o emscripten)
@@ -47,4 +47,4 @@
 
 **Arquivo criado em:** /home/terrinhavilson01/nds-emulator-android/IDEIAS.md
 **Projeto:** https://github.com/angelsivafenix-ai/nd-emulator
-**Última atualização:** v2.2.0 - Suporte a ROMs .zip
+**Última atualização:** v2.3.0 - Testes automatizados (Jest + GitHub Actions)
