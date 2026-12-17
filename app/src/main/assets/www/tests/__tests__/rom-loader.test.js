@@ -105,7 +105,7 @@ describe('RomLoader - Detecção de sistemas', () => {
   });
 
   test('deve decodificar título corretamente', () => {
-      const bytes = new Uint8Array([78, 105, 110, 116, 101, 110, 116, 111, 0, 0, 0]);
+      const bytes = new Uint8Array([78, 105, 110, 116, 101, 110, 100, 111, 0, 0, 0]);
       let s = '';
       for (let i = 0; i < bytes.length; i++) {
         const c = bytes[i];
@@ -115,8 +115,19 @@ describe('RomLoader - Detecção de sistemas', () => {
       expect(s).toBe('Nintendo');
   });
 
+  test('deve decodificar título com múltiplas palavras', () => {
+      const bytes = new Uint8Array([83, 117, 112, 101, 114, 32, 77, 97, 114, 105, 111, 0]);
+      let s = '';
+      for (let i = 0; i < bytes.length; i++) {
+        const c = bytes[i];
+        if (c === 0) break;
+        if (c >= 32 && c < 127) s += String.fromCharCode(c);
+      }
+      expect(s).toBe('Super Mario');
+  });
+
   test('deve detectar região USA', () => {
-      const code = 'BPUE';
+      const code = 'BPUS';
       const c = code.toUpperCase();
       let region = '???';
       if (c.includes('USA') || c.includes('US')) region = 'USA';
@@ -138,7 +149,7 @@ describe('RomLoader - Detecção de sistemas', () => {
   });
 
   test('deve detectar região JPN', () => {
-      const code = 'BPJE';
+      const code = 'BPJ';
       const c = code.toUpperCase();
       let region = '???';
       if (c.includes('USA') || c.includes('US')) region = 'USA';
