@@ -21,6 +21,8 @@
 - Scripts de compilação WASM: assets/wasm/build-melonds.sh e build-mgba.sh
 - Scripts de extração BIOS: assets/bios/extract-bios.sh
 - Guia de integração WASM: WASM_INTEGRATION_GUIDE.md
+- Ícone personalizado melhor (PNG vetor em todas as resoluções)
+- AsyncTask substituído por Kotlin Coroutines (menos warnings)
 
 ## 📋 Pendentes (ordem sugerida)
 
@@ -33,10 +35,8 @@
 4. **Suporte a ROMs compactadas** (.zip, .7z, .rar)
 
 ### Técnico
-5. **Substituir AsyncTask por Coroutines** (menos warnings, mais moderno)
-6. **Ícone personalizado melhor** (PNG em vez de XML vetor simples)
-7. **Suporte a múltiplos idiomas** (português, inglês, espanhol)
-8. **Testes automatizados** (unitários e de interface)
+5. **Suporte a múltiplos idiomas** (português, inglês, espanhol)
+6. **Testes automatizados** (unitários e de interface)
 
 ### Emulação
 9. **Compilar núcleos WASM reais** (melonDS/mGBA - repositórios clonados, scripts prontos, falta apenas rodar o emscripten)
@@ -47,4 +47,4 @@
 
 **Arquivo criado em:** /home/terrinhavilson01/nds-emulator-android/IDEIAS.md
 **Projeto:** https://github.com/angelsivafenix-ai/nd-emulator
-**Última atualização:** v2.0.0 - Estrutura WASM completa com repositórios clonados
+**Última atualização:** v2.1.0 - Ícone PNG + Coroutines
