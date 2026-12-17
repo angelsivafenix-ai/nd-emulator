@@ -482,6 +482,45 @@ html, body {
   background: #f44336;
 }
 
+/* ===== Tema Claro ===== */
+[data-theme="light"] .screen {
+  background: #ffffff;
+  border-color: #999999;
+}
+[data-theme="light"] .top-speaker {
+  background: #555555;
+  border-left-color: #888888;
+  border-right-color: #888888;
+}
+[data-theme="light"] .top-camera {
+  background: #555555;
+}
+[data-theme="light"] .bottom-mic {
+  background: #555555;
+}
+[data-theme="light"] .controls-illustration {
+  background: #f8f8f8;
+  border-top-color: #bbbbbb;
+}
+[data-theme="light"] .menu-icon {
+  background: #f0f0f0;
+  border-color: #bbbbbb;
+  color: #333333;
+}
+[data-theme="light"] .rom-card {
+  background: #f0f0f0;
+  border-color: #bbbbbb;
+}
+[data-theme="light"] .rom-cover {
+  border-bottom-color: #bbbbbb;
+}
+[data-theme="light"] .rom-name {
+  color: #333333;
+}
+[data-theme="light"] .rom-system {
+  color: #666666;
+}
+
 /* ===== Mensagens na tela ===== */
 .osd {
   position: absolute;
