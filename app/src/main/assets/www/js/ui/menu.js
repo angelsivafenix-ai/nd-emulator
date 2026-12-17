@@ -17,7 +17,8 @@ const Menu = (() => {
     { id: 'savestate', label: 'Save States',  emoji: '💾', action: () => Menu.showSaveStateMenu() },
     { id: 'cheats',    label: 'Cheats',       emoji: '🎯', action: () => Menu.showCheatMenu() },
     { id: 'theme',     label: 'Tema',         emoji: '🌙', action: () => Menu.toggleTheme() },
-    { id: 'settings',  label: 'Configuracoes', emoji: '⚙️', action: () => Menu.showControllerConfig() },
+    { id: 'settings',  label: 'Configuracoes', emoji: '⚙️', action: () => Menu.showSettingsMenu() },
+    { id: 'filemgr',   label: 'Gerenciador de Arquivos', emoji: '📁', action: () => Menu.showFileManager() },
     { id: 'alarm',     label: 'Alarme',       emoji: '⏰', action: () => alert('Alarme (demo)') },
     { id: 'user',      label: 'Usuario',      emoji: '👤', action: () => alert('Perfil (demo)') },
   ];
@@ -32,6 +33,8 @@ const Menu = (() => {
     Core.loadCheats();
     // Carrega histórico de ROMs recentes
     Core.loadRecentRoms();
+    // Carrega configurações
+    Menu.loadSettings();
     Menu.currentRomList = [];
     // Relógio e data
     setInterval(() => {
@@ -571,6 +574,222 @@ const Menu = (() => {
     Core.updateMenuStatus(`Tema: ${newTheme === 'light' ? 'Claro' : 'Escuro'}`);
     // Re-renderiza o menu para aplicar o tema
     Menu.renderSystemIcons();
+  };
+
+  // ===== Configurações =====
+  Menu.settings = {
+    audio: true,
+    brightness: 100,
+    touchSensitivity: 100
+  };
+
+  Menu.loadSettings = function () {
+    try {
+      const saved = localStorage.getItem('nds_settings');
+      if (saved) {
+        Menu.settings = JSON.parse(saved);
+      }
+    } catch (e) {
+      console.log('Não foi carregar configurações:', e);
+    }
+  };
+
+  Menu.saveSettings = function () {
+    try {
+      localStorage.setItem('nds_settings', JSON.stringify(Menu.settings));
+    } catch (e) {
+      console.log('Não foi salvar configurações:', e);
+    }
+  };
+
+  Menu.showSettingsMenu = function () {
+    if (!$icons) return;
+    $icons.innerHTML = '';
+
+    // Título
+    $icons.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align:center; padding: 16px; font-size: 14px; font-weight: bold; color: #333;">
+        Configuracoes
+      </div>
+    `;
+
+    // Áudio
+    const audioStatus = Menu.settings.audio ? 'LIGADO' : 'DESLIGADO';
+    const audioColor = Menu.settings.audio ? '#4caf50' : '#9e9e9e';
+
+    $icons.innerHTML += `
+      <div class="menu-icon setting-item" style="width:100%; height:70px; flex-direction:row; justify-content:space-between; align-items:center; padding:0 16px;">
+        <div style="flex:1; font-size:12px; color:#333;">
+          <div style="font-weight:bold;">Audio</div>
+          <div style="font-size:10px; color:#666;">Som do emulador</div>
+        </div>
+        <button class="setting-toggle" id="setting-audio" style="font-size:11px; padding:6px 12px; background:${audioColor}; color:white; border:none; border-radius:20px; cursor:pointer;">
+          ${audioStatus}
+        </button>
+      </div>
+    `;
+
+    // Brilho
+    $icons.innerHTML += `
+      <div class="menu-icon setting-item" style="width:100%; height:90px; flex-direction:column; justify-content:center; align-items:center; padding:0 16px;">
+        <div style="font-size:12px; font-weight:bold; color:#333; margin-bottom:8px;">Brilho</div>
+        <div style="font-size:10px; color:#666; margin-bottom:4px;">${Menu.settings.brightness}%</div>
+        <input type="range" id="setting-brightness" min="30" max="100" value="${Menu.settings.brightness}" style="width:70%;" />
+      </div>
+    `;
+
+    // Sensibilidade touch
+    $icons.innerHTML += `
+      <div class="menu-icon setting-item" style="width:100%; height:90px; flex-direction:column; justify-content:center; align-items:center; padding:0 16px;">
+        <div style="font-size:12px; font-weight:bold; color:#333; margin-bottom:8px;">Sensibilidade Touch</div>
+        <div style="font-size:10px; color:#666; margin-bottom:4px;">${Menu.settings.touchSensitivity}%</div>
+        <input type="range" id="setting-touch" min="50" max="200" value="${Menu.settings.touchSensitivity}" style="width:70%;" />
+      </div>
+    `;
+
+    // Botão voltar
+    const back = document.createElement('div');
+    back.className = 'menu-icon';
+    back.style.gridColumn = '1 / -1';
+    back.style.textAlign = 'center';
+    back.style.padding = '12px';
+    back.innerHTML = '<div style="font-size:11px; color:#d00;">❌ Voltar</div>';
+    back.addEventListener('click', () => {
+      Menu.renderSystemIcons();
+    });
+    $icons.appendChild(back);
+
+    // Event listeners
+    setTimeout(() => {
+      const audioBtn = document.getElementById('setting-audio');
+      if (audioBtn) {
+        audioBtn.addEventListener('click', () => {
+          Menu.settings.audio = !Menu.settings.audio;
+          Menu.saveSettings();
+          Menu.showSettingsMenu();
+        });
+      }
+
+      const brightnessInput = document.getElementById('setting-brightness');
+      if (brightnessInput) {
+        brightnessInput.addEventListener('input', (e) => {
+          Menu.settings.brightness = parseInt(e.target.value);
+          Menu.saveSettings();
+          // Aplicar brilho via filtro CSS no body
+          document.body.style.filter = `brightness(${Menu.settings.brightness}%)`;
+          // Atualizar texto do brilho na próxima renderização
+        });
+      }
+
+      const touchInput = document.getElementById('setting-touch');
+      if (touchInput) {
+        touchInput.addEventListener('input', (e) => {
+          Menu.settings.touchSensitivity = parseInt(e.target.value);
+          Menu.saveSettings();
+        });
+      }
+    }, 50);
+  };
+
+  // ===== Gerenciador de Arquivos =====
+  Menu.fileManagerPath = 'roms/';
+
+  Menu.showFileManager = function () {
+    if (!$icons) return;
+    $icons.innerHTML = '';
+
+    // Título com caminho atual
+    $icons.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align:center; padding: 12px; font-size: 13px; font-weight: bold; color: #333; background:#e0e0e0; border-bottom:2px solid #bbb;">
+        Gerenciador de Arquivos<br><span style="font-size:11px; color:#666; font-weight:normal;">${Menu.fileManagerPath}</span>
+      </div>
+    `;
+
+    // Botão voltar pasta
+    const upBtn = document.createElement('div');
+    upBtn.className = 'menu-icon';
+    upBtn.style.gridColumn = '1 / -1';
+    upBtn.style.textAlign = 'center';
+    upBtn.style.padding = '8px';
+    upBtn.innerHTML = '<div style="font-size:11px; color:#2196f3; cursor:pointer;">⬆️ Voltar pasta anterior</div>';
+    upBtn.addEventListener('click', () => {
+      const parts = Menu.fileManagerPath.split('/').filter(Boolean);
+      parts.pop();
+      Menu.fileManagerPath = parts.length > 0 ? parts.join('/') + '/' : 'roms/';
+      Menu.showFileManager();
+    });
+    $icons.appendChild(upBtn);
+
+    // Simula listagem de arquivos da pasta roms/
+    // Como o WebView não tem acesso direto ao FS, usamos a lista de ROMs do roms.json
+    const recents = Core.getRecentRoms();
+    const allRoms = recents.map((r) => ({ name: r.name, type: r.type }));
+
+    // Adiciona ROMs do roms.json que não estão nos recentes
+    // Como não podemos ler o diretório, mostramos a lista conhecida
+    if (allRoms.length === 0) {
+      $icons.innerHTML += `
+        <div style="grid-column: 1 / -1; text-align:center; color:#666; font-size:12px; padding: 20px;">
+          Nenhum arquivo encontrado<br>
+          Adicione ROMs na pasta roms/
+        </div>
+      `;
+    } else {
+      allRoms.forEach((file) => {
+        const ext = file.name.split('.').pop().toLowerCase();
+        const systemLabel = ext === 'nds' ? 'NDS' : ext === 'gba' ? 'GBA' : ext === 'gbc' || ext === 'gb' ? 'GB/GBC' : '???';
+        const emoji = ext === 'nds' ? '🎮' : ext === 'gba' ? '🕹️' : ext === 'gbc' || ext === 'gb' ? '📱' : '📄';
+
+        const el = document.createElement('div');
+        el.className = 'menu-icon file-item';
+        el.style.width = '100%';
+        el.style.height = '64px';
+        el.style.flexDirection = 'row';
+        el.style.justifyContent = 'space-between';
+        el.style.alignItems = 'center';
+        el.style.padding = '0 16px';
+        el.style.borderBottom = '1px solid #ddd';
+
+        el.innerHTML = `
+          <div style="display:flex; align-items:center; gap:10px; flex:1;">
+            <span style="font-size:20px;">${emoji}</span>
+            <div style="font-size:11px; color:#333; font-weight:bold;">${file.name}</div>
+          </div>
+          <div style="font-size:9px; color:#666;">${systemLabel}</div>
+        `;
+
+        el.addEventListener('click', () => {
+          Core.loadRomFromName(file.name);
+          $systemMenu.classList.add('hidden');
+        });
+
+        $icons.appendChild(el);
+      });
+    }
+
+    // Botão carregar ROM (seletor de arquivo do Android)
+    const loadBtn = document.createElement('div');
+    loadBtn.className = 'menu-icon';
+    loadBtn.style.gridColumn = '1 / -1';
+    loadBtn.style.textAlign = 'center';
+    loadBtn.style.padding = '12px';
+    loadBtn.innerHTML = '<div style="font-size:11px; color:#2196f3; cursor:pointer;">📂 Selecionar ROM do Android</div>';
+    loadBtn.addEventListener('click', () => {
+      Core.openRomLoader();
+    });
+    $icons.appendChild(loadBtn);
+
+    // Botão voltar
+    const back2 = document.createElement('div');
+    back2.className = 'menu-icon';
+    back2.style.gridColumn = '1 / -1';
+    back2.style.textAlign = 'center';
+    back2.style.padding = '12px';
+    back2.innerHTML = '<div style="font-size:11px; color:#d00;">❌ Voltar</div>';
+    back2.addEventListener('click', () => {
+      Menu.renderSystemIcons();
+    });
+    $icons.appendChild(back2);
   };
 
   Menu.onKeyDown = function (e) {
