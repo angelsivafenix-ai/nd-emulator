@@ -191,6 +191,19 @@ const Core = (() => {
       ctx.fillStyle = '#aaa';
       ctx.font = '9px monospace';
       ctx.fillText('Menu: Configurar slots', 128, 185);
+
+      // Mostra cheats ativos
+      const activeCheats = Core.getActiveCheats();
+      if (activeCheats.length) {
+        ctx.fillStyle = '#ff0';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillText('CHEATS ATIVOS:', 128, 170);
+        activeCheats.forEach((c, i) => {
+          ctx.fillStyle = '#0f0';
+          ctx.font = '9px monospace';
+          ctx.fillText(`${c.name} (${c.code})`, 128, 182 + i * 10);
+        });
+      }
     });
   }
 
@@ -331,6 +344,67 @@ const Core = (() => {
 
   Core.clearState = function (slot) {
     localStorage.removeItem(`nds_save_${slot}`);
+  };
+
+  // ===== Cheats / Códigos =====
+  Core.cheats = [];
+
+  Core.loadCheats = function () {
+    try {
+      const saved = localStorage.getItem('nds_cheats');
+      if (saved) {
+        Core.cheats = JSON.parse(saved);
+      }
+    } catch (e) {
+      Core.cheats = [];
+      console.log('Não foi possível carregar cheats:', e);
+    }
+  };
+
+  Core.saveCheats = function () {
+    try {
+      localStorage.setItem('nds_cheats', JSON.stringify(Core.cheats));
+    } catch (e) {
+      console.log('Não foi possível salvar cheats:', e);
+    }
+  };
+
+  Core.addCheat = function (name, code, description, type = 'Action Replay') {
+    const cheat = {
+      id: Date.now(),
+      name: name || 'Cheat sem nome',
+      code: code || '----',
+      description: description || '',
+      type: type,
+      enabled: false,
+      created: Date.now()
+    };
+    Core.cheats.push(cheat);
+    Core.saveCheats();
+    return cheat;
+  };
+
+  Core.removeCheat = function (id) {
+    Core.cheats = Core.cheats.filter((c) => c.id !== id);
+    Core.saveCheats();
+  };
+
+  Core.toggleCheat = function (id) {
+    const cheat = Core.cheats.find((c) => c.id === id);
+    if (cheat) {
+      cheat.enabled = !cheat.enabled;
+      Core.saveCheats();
+      return cheat.enabled;
+    }
+    return false;
+  };
+
+  Core.getCheats = function () {
+    return Core.cheats;
+  };
+
+  Core.getActiveCheats = function () {
+    return Core.cheats.filter((c) => c.enabled);
   };
 
   // Carrega a lista de ROMs disponíveis
