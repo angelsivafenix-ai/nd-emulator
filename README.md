@@ -17,6 +17,39 @@ Este é um app Android nativo em **Kotlin** que carrega o emulador NDS/GBA/GBC e
 Baixe o APK mais recente em:
 https://github.com/angelsivafenix-ai/nd-emulator/releases
 
+## 🔧 Núcleos de Emulação (Futuro - WASM)
+
+O app inclui uma **camada de abstração** pronta para integrar núcleos de emulação reais via WebAssembly (WASM) no futuro.
+
+### Estrutura preparada:
+
+```
+app/src/main/assets/
+├── wasm/          <- Coloque .wasm aqui (melonds.wasm, mgba.wasm)
+├── bios/          <- Coloque BIOS aqui (biosnds.rom, gba_bios.bin)
+└── www/           <- Emulador HTML5 (atual - modo demo)
+```
+
+### Como ativar o núcleo WASM (quando disponível):
+
+1. Compile melonDS ou mGBA para WebAssembly
+2. Coloque o `.wasm` em `app/src/main/assets/wasm/`
+3. Coloque BIOS em `app/src/main/assets/bios/`
+4. Reinicie o app → Menu → Núcleo de Emulação → WASM
+
+### Arquivos de BIOS necessários:
+
+| Sistema | Arquivo | Descrição |
+|---------|---------|-----------|
+| NDS | `biosnds.rom` | BIOS ARM9 do Nintendo DS |
+| NDS | `biosnds9.rom` | BIOS ARM9 alternativo |
+| NDS | `biosnds7.rom` | BIOS ARM7 do Nintendo DS |
+| GBA | `gba_bios.bin` | BIOS do Game Boy Advance |
+
+**Importante:** ROMs e BIOS são protegidos por direitos autorais. Use apenas arquivos que você possui legalmente.
+
+---
+
 ## 🎮 Como usar
 
 1. Instale o APK no Android
