@@ -179,12 +179,21 @@ const Core = (() => {
     const dt = timestamp - state.lastTime;
     state.lastTime = timestamp;
 
-    // Atualiza núcleo do sistema ativo (se houver)
-    if (state.running && state.system && window[state.system + 'System']) {
-      const sys = window[state.system + 'System'];
-      if (sys.update) sys.update(dt);
-      if (sys.render) sys.render(ctxTop, ctxBot);
-    } else if (!state.running) {
+    // Atualiza o núcleo ativo (demo, WASM ou JNI)
+    if (state.running) {
+      if (EmulatorCore.isDemo()) {
+        // Modo demo: usa os sistemas ds.js, gba.js, gbc.js
+        const sysName = state.system + 'System';
+        if (window[sysName]) {
+          if (window[sysName].update) window[sysName].update(dt);
+          if (window[sysName].render) window[sysName].render(ctxTop, ctxBot);
+        }
+      } else {
+        // Modo WASM/JNI: usa o EmulatorCore
+        EmulatorCore.update(dt);
+        EmulatorCore.render(ctxTop, ctxBot);
+      }
+    } else {
       // Quando não está executando um jogo, desenhar tela de boas-vindas
       if (ctxTop) drawWelcomeScreen(ctxTop);
       if (ctxBot) drawWelcomeScreen(ctxBot);
@@ -275,16 +284,25 @@ const Core = (() => {
       state.running = true;
       state.bootMenu = false;
 
-      // Inicializa sistema específico se existir
-      const sysName = state.system + 'System';
-      if (window[sysName] && window[sysName].init) {
-        window[sysName].init(rom);
-      }
-
       if ($romLoader) $romLoader.classList.add('hidden');
       if ($systemMenu) $systemMenu.classList.add('hidden');
       Core.updateMenuStatus(`Jogo carregado: ${rom.name}`);
       Core.addRecentRom(rom.name, rom.type);
+
+      // Inicializa o núcleo de emulação com a ROM
+      if (EmulatorCore.isDemo()) {
+        // Modo demo: usa os sistemas ds.js, gba.js, gbc.js
+        const sysName = state.system + 'System';
+        if (window[sysName] && window[sysName].init) {
+          window[sysName].init(rom);
+        }
+      } else {
+        // Modo WASM/JNI: carrega ROM no núcleo real
+        // Converte o buffer da ROM para ArrayBuffer se necessário
+        const romBuffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
+        EmulatorCore.initWithRom({ name: rom.name, type: rom.type, buffer: romBuffer });
+      }
+
       return rom;
     }).catch((err) => {
       console.error(err);
@@ -562,6 +580,12 @@ const Core = (() => {
     state.system = null;
     state.rom = null;
     clearScreens();
+
+    // Desliga o núcleo WASM/JNI se estiver ativo
+    if (!EmulatorCore.isDemo()) {
+      EmulatorCore.shutdown();
+    }
+
     if ($systemMenu) $systemMenu.classList.remove('hidden');
     if ($romLoader) $romLoader.classList.add('hidden');
     Core.updateMenuStatus('Menu do sistema');
