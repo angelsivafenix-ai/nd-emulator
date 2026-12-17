@@ -17,6 +17,10 @@
 - Tela de Configurações: áudio, brilho, sensibilidade touch
 - Gerenciador de Arquivos: navegar pastas, carregar ROMs, selecionar do Android
 - Estrutura WASM preparada: core-emulator.js, pastas wasm/ e bios/, menu de seleção de núcleo
+- Repositórios clonados: melonDS (/home/terrinhavilson01/melonds) e mGBA (/home/terrinhavilson01/mgba)
+- Scripts de compilação WASM: assets/wasm/build-melonds.sh e build-mgba.sh
+- Scripts de extração BIOS: assets/bios/extract-bios.sh
+- Guia de integração WASM: WASM_INTEGRATION_GUIDE.md
 
 ## 📋 Pendentes (ordem sugerida)
 
@@ -35,12 +39,12 @@
 8. **Testes automatizados** (unitários e de interface)
 
 ### Emulação
-10. **Suporte a BIOS real** (arquivos físicos em assets/bios/ - já preparados os caminhos)
+9. **Compilar núcleos WASM reais** (melonDS/mGBA - repositórios clonados, scripts prontos, falta apenas rodar o emscripten)
+10. **Obter BIOS legalmente** (extrair do seu próprio console via extract-bios.sh)
 11. **Multijogador local** (via Wi-Fi/Bluetooth entre dispositivos)
-12. **Compilar núcleos WASM reais** (melonDS/mGBA - estrutura já pronta, falta compilar o .wasm)
 
 ---
 
 **Arquivo criado em:** /home/terrinhavilson01/nds-emulator-android/IDEIAS.md
 **Projeto:** https://github.com/angelsivafenix-ai/nd-emulator
-**Última atualização:** v1.7.0 - Configurações + Gerenciador de Arquivos
+**Última atualização:** v2.0.0 - Estrutura WASM completa com repositórios clonados
