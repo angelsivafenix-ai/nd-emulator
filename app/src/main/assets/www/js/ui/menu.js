@@ -13,8 +13,10 @@ const Menu = (() => {
     { id: 'pictochat', label: 'PictoChat', emoji: '💬', action: () => alert('PictoChat (demo)') },
     { id: 'download',  label: 'Download Play', emoji: '📥', action: () => alert('Download Play (demo)') },
     { id: 'gba',       label: 'Slot-2 GBA',   emoji: '🎮', action: () => Core.openRomLoader() },
+    { id: 'recent',    label: 'Jogos Recentes', emoji: '🕒', action: () => Menu.showRecentRomsMenu() },
     { id: 'savestate', label: 'Save States',  emoji: '💾', action: () => Menu.showSaveStateMenu() },
     { id: 'cheats',    label: 'Cheats',       emoji: '🎯', action: () => Menu.showCheatMenu() },
+    { id: 'theme',     label: 'Tema',         emoji: '🌙', action: () => Menu.toggleTheme() },
     { id: 'settings',  label: 'Configuracoes', emoji: '⚙️', action: () => Menu.showControllerConfig() },
     { id: 'alarm',     label: 'Alarme',       emoji: '⏰', action: () => alert('Alarme (demo)') },
     { id: 'user',      label: 'Usuario',      emoji: '👤', action: () => alert('Perfil (demo)') },
@@ -28,6 +30,8 @@ const Menu = (() => {
     Menu.loadFavorites();
     // Carrega cheats
     Core.loadCheats();
+    // Carrega histórico de ROMs recentes
+    Core.loadRecentRoms();
     Menu.currentRomList = [];
     // Relógio e data
     setInterval(() => {
@@ -469,6 +473,104 @@ const Menu = (() => {
     Core.addCheat(name, code, desc, type || 'Action Replay');
     Core.updateMenuStatus(`Cheat "${name}" adicionado`);
     Menu.showCheatMenu();
+  };
+
+  // ===== Jogos Recentes Menu =====
+  Menu.showRecentRomsMenu = function () {
+    if (!$icons) return;
+    $icons.innerHTML = '';
+
+    // Título
+    $icons.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align:center; padding: 16px; font-size: 14px; font-weight: bold; color: #333;">
+        Jogos Recentes
+      </div>
+    `;
+
+    const recents = Core.getRecentRoms();
+
+    if (!recents.length) {
+      $icons.innerHTML += `
+        <div style="grid-column: 1 / -1; text-align:center; color:#666; font-size:12px; padding: 20px;">
+          Nenhum jogo recente<br>
+          Carregue um ROM para aparecer aqui
+        </div>
+      `;
+    } else {
+      recents.forEach((rom) => {
+        const date = new Date(rom.timestamp).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        const systemLabel = rom.type === 'nds' ? 'NDS' : rom.type === 'gba' ? 'GBA' : rom.type === 'gbc' || rom.type === 'gb' ? 'GB/GBC' : '???';
+
+        const el = document.createElement('div');
+        el.className = 'menu-icon recent-item';
+        el.style.width = '160px';
+        el.style.height = '90px';
+        el.style.flexDirection = 'column';
+        el.style.justifyContent = 'center';
+        el.style.padding = '8px';
+
+        el.innerHTML = `
+          <div style="font-size: 11px; font-weight: bold; color: #333; margin-bottom: 2px;">${rom.name}</div>
+          <div style="font-size: 9px; color: #666; text-transform: uppercase; margin-bottom: 6px;">${systemLabel}</div>
+          <div style="font-size: 9px; color: #999;">${date}</div>
+          <div style="margin-top: 6px;">
+            <button class="recent-load" data-name="${rom.name}" style="font-size:9px; padding:4px 8px; background:#2196f3; color:white; border:none; border-radius:3px; cursor:pointer;">Carregar</button>
+          </div>
+        `;
+
+        $icons.appendChild(el);
+      });
+    }
+
+    // Botão limpar histórico
+    const clearBtn = document.createElement('div');
+    clearBtn.className = 'menu-icon';
+    clearBtn.style.gridColumn = '1 / -1';
+    clearBtn.style.textAlign = 'center';
+    clearBtn.style.padding = '12px';
+    clearBtn.innerHTML = '<div style="font-size:11px; color:#ff9800; cursor:pointer;">🗑️ Limpar histórico</div>';
+    clearBtn.addEventListener('click', () => {
+      Core.recentRoms = [];
+      Core.saveRecentRoms();
+      Menu.showRecentRomsMenu();
+    });
+    $icons.appendChild(clearBtn);
+
+    // Botão voltar
+    const back = document.createElement('div');
+    back.className = 'menu-icon';
+    back.style.gridColumn = '1 / -1';
+    back.style.textAlign = 'center';
+    back.style.padding = '12px';
+    back.innerHTML = '<div style="font-size:11px; color:#d00;">❌ Voltar</div>';
+    back.addEventListener('click', () => {
+      Menu.renderSystemIcons();
+    });
+    $icons.appendChild(back);
+
+    // Event listeners
+    setTimeout(() => {
+      document.querySelectorAll('.recent-load').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const name = btn.dataset.name;
+          Core.loadRomFromName(name);
+          $systemMenu.classList.add('hidden');
+        });
+      });
+    }, 50);
+  };
+
+  Menu.toggleTheme = function () {
+    const newTheme = Core.toggleTheme();
+    const emoji = newTheme === 'light' ? '☀️' : '🌙';
+    // Atualiza o emoji do ícone de tema se estiver renderizado
+    const themeIcon = document.querySelector('[data-id="theme"] .icon-img');
+    if (themeIcon) {
+      themeIcon.textContent = emoji;
+    }
+    Core.updateMenuStatus(`Tema: ${newTheme === 'light' ? 'Claro' : 'Escuro'}`);
+    // Re-renderiza o menu para aplicar o tema
+    Menu.renderSystemIcons();
   };
 
   Menu.onKeyDown = function (e) {
