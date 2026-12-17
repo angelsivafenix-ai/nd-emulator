@@ -16,6 +16,7 @@
 - Modo Escuro/Claro: alternar tema, ícone no menu (🌙/☀️)
 - Tela de Configurações: áudio, brilho, sensibilidade touch
 - Gerenciador de Arquivos: navegar pastas, carregar ROMs, selecionar do Android
+- Estrutura WASM preparada: core-emulator.js, pastas wasm/ e bios/, menu de seleção de núcleo
 
 ## 📋 Pendentes (ordem sugerida)
 
@@ -34,9 +35,9 @@
 8. **Testes automatizados** (unitários e de interface)
 
 ### Emulação
-9. **Integração de núcleos reais** (melonDS para DS, mGBA para GBA via WebAssembly/JNI)
-10. **Suporte a BIOS** (carregar arquivos de BIOS do DS/GBA)
+10. **Suporte a BIOS real** (arquivos físicos em assets/bios/ - já preparados os caminhos)
 11. **Multijogador local** (via Wi-Fi/Bluetooth entre dispositivos)
+12. **Compilar núcleos WASM reais** (melonDS/mGBA - estrutura já pronta, falta compilar o .wasm)
 
 ---
 
