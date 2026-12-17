@@ -458,6 +458,16 @@ html, body {
   pointer-events: none;
 }
 
+/* ===== Cheat Items ===== */
+.cheat-item {
+  border: 2px solid #aaa;
+  background: #fff;
+}
+
+.cheat-item .cheat-toggle {
+  background: #4caf50;
+}
+
 /* ===== Save State Slots ===== */
 .save-slot {
   border: 2px solid #aaa;
