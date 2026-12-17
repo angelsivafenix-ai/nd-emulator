@@ -13,6 +13,7 @@ const Menu = (() => {
     { id: 'pictochat', label: 'PictoChat', emoji: '💬', action: () => alert('PictoChat (demo)') },
     { id: 'download',  label: 'Download Play', emoji: '📥', action: () => alert('Download Play (demo)') },
     { id: 'gba',       label: 'Slot-2 GBA',   emoji: '🎮', action: () => Core.openRomLoader() },
+    { id: 'savestate', label: 'Save States',  emoji: '💾', action: () => Menu.showSaveStateMenu() },
     { id: 'settings',  label: 'Configuracoes', emoji: '⚙️', action: () => Menu.showControllerConfig() },
     { id: 'alarm',     label: 'Alarme',       emoji: '⏰', action: () => alert('Alarme (demo)') },
     { id: 'user',      label: 'Usuario',      emoji: '👤', action: () => alert('Perfil (demo)') },
@@ -266,6 +267,100 @@ const Menu = (() => {
       }
       return originalIsKey.call(Core, key);
     };
+  };
+
+  // ===== Save States UI =====
+  Menu.showSaveStateMenu = function () {
+    if (!$icons) return;
+    $icons.innerHTML = '';
+
+    // Título
+    $icons.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align:center; padding: 16px; font-size: 14px; font-weight: bold; color: #333;">
+        Save States
+      </div>
+    `;
+
+    for (let slot = 1; slot <= Core.SAVE_SLOTS; slot++) {
+      const info = Core.getSaveInfo(slot);
+      const el = document.createElement('div');
+      el.className = 'menu-icon save-slot';
+      el.style.width = '160px';
+      el.style.height = '90px';
+      el.style.flexDirection = 'column';
+      el.style.justifyContent = 'center';
+      el.style.padding = '8px';
+
+      if (info) {
+        const date = new Date(info.timestamp).toLocaleString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        el.innerHTML = `
+          <div style="font-size: 12px; font-weight: bold; color: #0078d7; margin-bottom: 4px;">Slot ${slot}</div>
+          <div style="font-size: 10px; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${info.romName}</div>
+          <div style="font-size: 9px; color: #666; margin-top: 4px;">${date} • Frame ${info.frame}</div>
+          <div style="display:flex; gap: 4px; margin-top: 6px;">
+            <button class="save-btn" data-slot="${slot}" style="flex:1; font-size:9px; padding:4px; background:#4caf50; color:white; border:none; border-radius:3px; cursor:pointer;">Carregar</button>
+            <button class="del-btn" data-slot="${slot}" style="flex:1; font-size:9px; padding:4px; background:#f44336; color:white; border:none; border-radius:3px; cursor:pointer;">Excluir</button>
+          </div>
+        `;
+      } else {
+        el.innerHTML = `
+          <div style="font-size: 12px; font-weight: bold; color: #0078d7; margin-bottom: 4px;">Slot ${slot}</div>
+          <div style="font-size: 10px; color: #999;">Vazio</div>
+          <div style="margin-top: 6px;">
+            <button class="save-btn" data-slot="${slot}" style="font-size:9px; padding:4px 8px; background:#2196f3; color:white; border:none; border-radius:3px; cursor:pointer;">Salvar</button>
+          </div>
+        `;
+      }
+
+      $icons.appendChild(el);
+    }
+
+    // Botão voltar
+    const back = document.createElement('div');
+    back.className = 'menu-icon';
+    back.style.gridColumn = '1 / -1';
+    back.style.textAlign = 'center';
+    back.style.padding = '12px';
+    back.innerHTML = '<div style="font-size:11px; color:#d00;">❌ Voltar</div>';
+    back.addEventListener('click', () => {
+      Menu.renderSystemIcons();
+    });
+    $icons.appendChild(back);
+
+    // Event listeners para os botões
+    setTimeout(() => {
+      document.querySelectorAll('.save-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const slot = parseInt(btn.dataset.slot);
+          if (Core.loadState(slot)) {
+            // Sai do menu e volta ao jogo
+            $systemMenu.classList.add('hidden');
+          }
+        });
+      });
+      document.querySelectorAll('.del-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const slot = parseInt(btn.dataset.slot);
+          Core.clearState(slot);
+          Menu.showSaveStateMenu(); // recarrega
+        });
+      });
+    }, 50);
+  };
+
+  // Integração com o sistema: salvar estado quando pressionar S no teclado/gamepad
+  Menu.initSaveStateHotkeys = function () {
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 's' || e.key === 'S') {
+        // Salvar no slot 1 por padrão
+        Core.saveState(1);
+      }
+      if (e.key === 'l' || e.key === 'L') {
+        // Carregar do slot 1 por padrão (mas não se for a tecla de mapeamento do gamepad L)
+        // Isso pode conflitar com o gamepad, então usamos apenas como atalho quando não está jogando ativamente
+        if (!state.running) return;
+      }
+    });
   };
 
   Menu.onKeyDown = function (e) {
