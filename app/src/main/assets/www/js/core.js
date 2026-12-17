@@ -84,10 +84,17 @@ const Core = (() => {
   function onKeyDown(e) {
     const key = resolveGamepadKey(e.key);
     keys.add(key);
-    // Atalho rápido para carregar ROM
+    // Atalhos de sistema
     if (e.key === 'o' || e.key === 'O') Core.openRomLoader();
     if (e.key === 'Escape') Core.returnToMenu();
     if (e.key === 'r' || e.key === 'R') Core.resetGame();
+    // Save States
+    if (e.key === 's' || e.key === 'S') {
+      Core.saveState(1);
+    }
+    if (e.key === 'l' || e.key === 'L') {
+      Core.loadState(1);
+    }
   }
   function onKeyUp(e) {
     const key = resolveGamepadKey(e.key);
@@ -126,6 +133,9 @@ const Core = (() => {
     // Desenha OSD
     drawOSD();
 
+    // Overlay de Save States na tela inferior durante o jogo
+    drawSaveStateOverlay();
+
     state.frameCount++;
     requestAnimationFrame(Core.loop);
   };
@@ -142,6 +152,45 @@ const Core = (() => {
       ctx.fillStyle = '#0f0';
       ctx.font = '10px monospace';
       ctx.fillText(`${sysName} | ${info.name || 'DEMO'} | ${fps} FPS`, 4, 10);
+    });
+  }
+
+  // Overlay de Save States na tela inferior durante o jogo
+  function drawSaveStateOverlay() {
+    if (!state.running) return;
+
+    drawScreen(ctxBot, (ctx) => {
+      // Fundo semitransparente
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillRect(0, 0, 256, 192);
+
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('SAVE STATES', 128, 25);
+
+      ctx.font = '10px monospace';
+      ctx.fillStyle = '#0f0';
+      ctx.fillText('Pressione S = Salvar Slot 1', 128, 50);
+      ctx.fillStyle = '#ff0';
+      ctx.fillText('Pressione L = Carregar Slot 1', 128, 65);
+
+      // Mostra slots disponíveis
+      for (let i = 1; i <= Core.SAVE_SLOTS; i++) {
+        const info = Core.getSaveInfo(i);
+        if (info) {
+          const date = new Date(info.timestamp).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+          ctx.fillStyle = '#0f0';
+          ctx.fillText(`Slot ${i}: ${info.romName} (${date})`, 128, 85 + i * 15);
+        } else {
+          ctx.fillStyle = '#666';
+          ctx.fillText(`Slot ${i}: Vazio`, 128, 85 + i * 15);
+        }
+      }
+
+      ctx.fillStyle = '#aaa';
+      ctx.font = '9px monospace';
+      ctx.fillText('Menu: Configurar slots', 128, 185);
     });
   }
 
@@ -205,6 +254,83 @@ const Core = (() => {
     setTimeout(() => {
       Core.loadRomFromName(currentRom.name);
     }, 100);
+  };
+
+  // ===== Save States =====
+  const SAVE_SLOTS = 4;
+
+  Core.saveState = function (slot) {
+    if (!state.rom) {
+      alert('Nenhum jogo carregado!');
+      return false;
+    }
+    try {
+      const saveData = {
+        rom: state.rom,
+        system: state.system,
+        frame: state.frameCount,
+        timestamp: Date.now()
+      };
+      localStorage.setItem(`nds_save_${slot}`, JSON.stringify(saveData));
+      Core.updateMenuStatus(`Estado salvo no slot ${slot}`);
+      return true;
+    } catch (e) {
+      console.error('Erro ao salvar estado:', e);
+      alert('Erro ao salvar estado!');
+      return false;
+    }
+  };
+
+  Core.loadState = function (slot) {
+    try {
+      const saved = localStorage.getItem(`nds_save_${slot}`);
+      if (!saved) {
+        alert(`Slot ${slot} vazio!`);
+        return false;
+      }
+      const saveData = JSON.parse(saved);
+      state.rom = saveData.rom;
+      state.system = saveData.system;
+      state.frameCount = saveData.frame || 0;
+      state.running = true;
+      state.bootMenu = false;
+
+      $romLoader.classList.add('hidden');
+      $systemMenu.classList.add('hidden');
+
+      // Inicializa sistema específico
+      const sysName = state.system + 'System';
+      if (window[sysName] && window[sysName].init) {
+        window[sysName].init(state.rom);
+      }
+
+      Core.updateMenuStatus(`Estado carregado do slot ${slot}`);
+      return true;
+    } catch (e) {
+      console.error('Erro ao carregar estado:', e);
+      alert('Erro ao carregar estado!');
+      return false;
+    }
+  };
+
+  Core.getSaveInfo = function (slot) {
+    try {
+      const saved = localStorage.getItem(`nds_save_${slot}`);
+      if (!saved) return null;
+      const data = JSON.parse(saved);
+      return {
+        slot: slot,
+        romName: data.rom ? data.rom.name : 'Desconhecido',
+        timestamp: data.timestamp || 0,
+        frame: data.frame || 0
+      };
+    } catch (e) {
+      return null;
+    }
+  };
+
+  Core.clearState = function (slot) {
+    localStorage.removeItem(`nds_save_${slot}`);
   };
 
   // Carrega a lista de ROMs disponíveis
