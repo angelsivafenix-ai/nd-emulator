@@ -14,34 +14,32 @@
 - Cheats/Códigos: adicionar, ativar/desativar, excluir (Action Replay, GameShark, Codebreaker), exibição durante o jogo
 - Jogos Recentes: histórico dos últimos 5 jogos carregados
 - Modo Escuro/Claro: alternar tema, ícone no menu (🌙/☀️)
+- Tela de Configurações: áudio, brilho, sensibilidade touch
+- Gerenciador de Arquivos: navegar pastas, carregar ROMs, selecionar do Android
 
 ## 📋 Pendentes (ordem sugerida)
 
-### Interface e UX
-1. **Tela de configurações** (áudio, brilho, sensibilidade touch)
-
 ### Controles
-7. **Layout de controles touch personalizável** (arrastar/reposicionar botões)
-8. **Turbo / fast forward** (acelerar emulação)
-9. **Suporte a múltiplos gamepads** simultâneos
+1. **Layout de controles touch personalizável** (arrastar/reposicionar botões)
+2. **Turbo / fast forward** (acelerar emulação)
+3. **Suporte a múltiplos gamepads** simultâneos
 
 ### Funcionalidades
-10. **Gerenciador de arquivos interno** (navegar pastas para escolher ROM)
-11. **Suporte a ROMs compactadas** (.zip, .7z, .rar)
-12. **Favoritos** (marcar ROMs como favoritas - já implementado)
+4. **Suporte a ROMs compactadas** (.zip, .7z, .rar)
 
 ### Técnico
-15. **Substituir AsyncTask por Coroutines** (menos warnings, mais moderno)
-16. **Ícone personalizado melhor** (PNG em vez de XML vetor simples)
-17. **Suporte a múltiplos idiomas** (português, inglês, espanhol)
-18. **Testes automatizados** (unitários e de interface)
+5. **Substituir AsyncTask por Coroutines** (menos warnings, mais moderno)
+6. **Ícone personalizado melhor** (PNG em vez de XML vetor simples)
+7. **Suporte a múltiplos idiomas** (português, inglês, espanhol)
+8. **Testes automatizados** (unitários e de interface)
 
 ### Emulação
-19. **Integração de núcleos reais** (melonDS para DS, mGBA para GBA via WebAssembly/JNI)
-20. **Suporte a BIOS** (carregar arquivos de BIOS do DS/GBA)
-21. **Multijogador local** (via Wi-Fi/Bluetooth entre dispositivos)
+9. **Integração de núcleos reais** (melonDS para DS, mGBA para GBA via WebAssembly/JNI)
+10. **Suporte a BIOS** (carregar arquivos de BIOS do DS/GBA)
+11. **Multijogador local** (via Wi-Fi/Bluetooth entre dispositivos)
 
 ---
 
 **Arquivo criado em:** /home/terrinhavilson01/nds-emulator-android/IDEIAS.md
 **Projeto:** https://github.com/angelsivafenix-ai/nd-emulator
+**Última atualização:** v1.7.0 - Configurações + Gerenciador de Arquivos
