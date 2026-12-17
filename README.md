@@ -109,6 +109,18 @@ Compile com:
 ./gradlew assembleDebug
 ```
 
+## 🧪 Testes Automatizados
+
+Os testes unitários estão em `app/src/main/assets/www/tests/` e usam Jest.
+
+```bash
+cd app/src/main/assets/www/tests
+npm install
+npm test
+```
+
+Os testes são executados automaticamente no GitHub Actions a cada push (`.github/workflows/test.yml`).
+
 ## 📖 Guia de Integração WASM
 
 Para instruções detalhadas sobre como compilar melonDS/mGBA para WebAssembly e integrar com este projeto, consulte:
