@@ -1,0 +1,39 @@
+name: Testes Automatizados
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Instalar dependências de teste
+        working-directory: ./app/src/main/assets/www/tests
+        run: npm install
+
+      - name: Executar testes
+        working-directory: ./app/src/main/assets/www/tests
+        run: npm test
+
+      - name: Gerar relatório de cobertura
+        working-directory: ./app/src/main/assets/www/tests
+        run: npm run test:coverage
+
+      - name: Enviar cobertura para o Codecov (opcional)
+        uses: codecov/codecov-action@v3
+        with:
+          working-directory: ./app/src/main/assets/www/tests
+          files: ./coverage/lcov.info
+          fail_ci_if_error: false
