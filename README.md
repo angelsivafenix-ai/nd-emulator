@@ -77,6 +77,7 @@ nds-emulator-android/
 │   │       ├── js/core.js
 │   │       ├── js/main.js
 │   │       ├── js/rom-loader.js
+│   │       ├── js/systems/core-emulator.js  <- Camada WASM
 │   │       ├── js/systems/ds.js
 │   │       ├── js/systems/gba.js
 │   │       ├── js/systems/gbc.js
@@ -85,6 +86,8 @@ nds-emulator-android/
 │   │       ├── manifest.json
 │   │       ├── service-worker.js
 │   │       └── roms/roms.json
+│   ├── wasm/              <- Coloque .wasm aqui (melonds.wasm, mgba.wasm)
+│   ├── bios/              <- Coloque BIOS aqui (biosnds.rom, gba_bios.bin)
 │   └── build.gradle
 ├── build.gradle
 ├── settings.gradle
@@ -105,3 +108,16 @@ Compile com:
 ```bash
 ./gradlew assembleDebug
 ```
+
+## 📖 Guia de Integração WASM
+
+Para instruções detalhadas sobre como compilar melonDS/mGBA para WebAssembly e integrar com este projeto, consulte:
+
+**WASM_INTEGRATION_GUIDE.md** (na raiz do projeto)
+
+Passos resumidos:
+1. Instale Emscripten SDK
+2. Compile melonDS/mGBA para .wasm
+3. Coloque .wasm em `app/src/main/assets/wasm/`
+4. Coloque BIOS em `app/src/main/assets/bios/`
+5. Reinicie o app → Menu → Núcleo de Emulação → WASM
