@@ -32,7 +32,7 @@
 3. **Suporte a múltiplos gamepads** simultâneos
 
 ### Funcionalidades
-4. **Suporte a ROMs compactadas** (.zip, .7z, .rar)
+4. **Suporte a ROMs compactadas (.zip)** ✅ IMPLEMENTADO
 
 ### Técnico
 5. **Suporte a múltiplos idiomas** (português, inglês, espanhol)
@@ -47,4 +47,4 @@
 
 **Arquivo criado em:** /home/terrinhavilson01/nds-emulator-android/IDEIAS.md
 **Projeto:** https://github.com/angelsivafenix-ai/nd-emulator
-**Última atualização:** v2.1.0 - Ícone PNG + Coroutines
+**Última atualização:** v2.2.0 - Suporte a ROMs .zip
