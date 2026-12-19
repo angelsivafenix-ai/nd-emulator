@@ -305,14 +305,24 @@ const Core = (() => {
     Core.updateMenuStatus(`Jogo carregado: ${rom.name}`);
     Core.addRecentRom(rom.name, rom.type);
 
-    // Inicializa o núcleo de emulação com a ROM
-    if (EmulatorCore.isDemo()) {
+    // Núcleo real (WASM: melonDS/mGBA) quando disponível; senão, demo
+    if (window.WasmIntegration && window.WasmIntegration.canHandle(rom.type)) {
+      Core.updateMenuStatus(`Carregando núcleo real (${rom.type.toUpperCase()})...`);
+      window.WasmIntegration.start(rom).catch((err) => {
+        console.error('Falha no núcleo WASM, caindo para demo:', err);
+        Core.updateMenuStatus('Erro no núcleo real (modo demo): ' + err.message);
+        const sysName = state.system + 'System';
+        if (window[sysName] && window[sysName].init) {
+          window[sysName].init(rom);
+        }
+      });
+    } else if (EmulatorCore.isDemo()) {
       const sysName = state.system + 'System';
       if (window[sysName] && window[sysName].init) {
         window[sysName].init(rom);
       }
     } else {
-      // Modo WASM/JNI: carrega ROM no núcleo real
+      // Modo WASM/JNI antigo: carrega ROM no núcleo real
       const romBuffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
       EmulatorCore.initWithRom({ name: rom.name, type: rom.type, buffer: romBuffer });
     }
@@ -654,6 +664,11 @@ const Core = (() => {
     state.system = null;
     state.rom = null;
     clearScreens();
+
+    // Desliga o núcleo real (WASM) se estiver ativo
+    if (window.WasmIntegration) {
+      window.WasmIntegration.stop();
+    }
 
     // Desliga o núcleo WASM/JNI se estiver ativo
     if (!EmulatorCore.isDemo()) {

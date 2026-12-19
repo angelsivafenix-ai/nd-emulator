@@ -20,6 +20,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,6 +31,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var assetServer: AssetServer? = null
 
     private val REQUEST_FILE_PICKER = 1001
     private val REQUEST_STORAGE_PERMISSION = 1002
@@ -37,8 +39,8 @@ class MainActivity : AppCompatActivity() {
     // Configuração do repositório para update checker
     private val GITHUB_OWNER = "angelsivafenix-ai"
     private val GITHUB_REPO = "nd-emulator"
-    private val CURRENT_VERSION_CODE = 1
-    private val CURRENT_VERSION_NAME = "1.0.0"
+    private val CURRENT_VERSION_CODE = 2
+    private val CURRENT_VERSION_NAME = "2.0.0"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,8 +87,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Carrega o emulador a partir dos assets do app
-        webView.loadUrl("file:///android_asset/www/index.html")
+        // Carrega o emulador via servidor HTTP local (127.0.0.1) com headers
+        // COOP/COEP: necessário para SharedArrayBuffer (pthreads do melonDS-WASM),
+        // AudioWorklet, OPFS e IndexedDB. Cai para file:// se o servidor falhar.
+        val loaded = startAssetServer()
+        if (!loaded) {
+            webView.loadUrl("file:///android_asset/www/index.html")
+        }
 
         requestStoragePermission()
 
@@ -281,7 +288,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Sobe o servidor de assets em 127.0.0.1 (porta aleatória) e aponta o
+     * WebView para ele. Retorna false se não conseguiu subir (fallback file://).
+     */
+    private fun startAssetServer(): Boolean {
+        return try {
+            val server = AssetServer(assets)
+            server.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
+            val port = server.localPort()
+            if (port <= 0) {
+                server.stop()
+                return false
+            }
+            assetServer = server
+            webView.loadUrl("http://127.0.0.1:$port/index.html")
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
+
     override fun onDestroy() {
+        try {
+            assetServer?.stop()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        assetServer = null
         webView.destroy()
         super.onDestroy()
     }

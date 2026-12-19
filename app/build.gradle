@@ -11,8 +11,8 @@ android {
         applicationId "com.example.ndsemu"
         minSdk 21
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "2.0.0"
     }
 
     buildTypes {
@@ -38,4 +38,7 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.6.2'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+    // Servidor HTTP local para servir os assets com headers COOP/COEP
+    // (necessários para SharedArrayBuffer/WebAssembly threads do melonDS-WASM)
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
 }

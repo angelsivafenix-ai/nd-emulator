@@ -1,0 +1,333 @@
+/* =====================================================================
+    NDS Emulator - Integração com núcleos reais (WebAssembly)
+    - Nintendo DS  -> melonDS (melonDS DS v1.4.0, lib/melonds/)
+    - GBA/GBC/GB   -> mGBA    (lib/mgba/)
+
+    Carregado como <script type="module"> pelo index.html.
+    Expõe window.WasmIntegration para o core.js clássico usar.
+    ===================================================================== */
+
+import { VideoPlayer } from './lib/melonds/js/player.js';
+import MgbaSDK from './lib/mgba/mgba.sdk.js';
+
+const W = window.WasmIntegration = {};
+
+let ndsPlayer = null;      // VideoPlayer (melonDS)
+let gbaPlay = null;        // MgbaPlay (mGBA)
+let activeSystem = null;   // 'nds' | 'gba'
+let detachers = [];        // funções de limpeza de input/listeners
+
+/* ------------------------------------------------------------------ */
+/* Canvases das telas do app                                          */
+/* ------------------------------------------------------------------ */
+
+function ensureScreenCanvas(side) {
+  const holder = document.getElementById(side === 'top' ? 'top-content' : 'bottom-content');
+  if (!holder) return null;
+  let canvas = holder.querySelector('canvas.emu-screen');
+  if (!canvas) {
+    holder.innerHTML = '';
+    canvas = document.createElement('canvas');
+    canvas.className = 'emu-screen';
+    canvas.width = 256;
+    canvas.height = 192;
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.imageRendering = 'pixelated';
+    canvas.style.display = 'block';
+    canvas.style.background = '#000';
+    holder.appendChild(canvas);
+  }
+  return canvas;
+}
+
+function clearScreenCanvas(side) {
+  const holder = document.getElementById(side === 'top' ? 'top-content' : 'bottom-content');
+  if (!holder) return;
+  const canvas = holder.querySelector('canvas.emu-screen');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+function drawScreenMessage(side, text) {
+  const canvas = ensureScreenCanvas(side);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, 256, 192);
+  ctx.fillStyle = '#0f0';
+  ctx.font = '12px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lines = text.split('\n');
+  lines.forEach((ln, i) => ctx.fillText(ln, 128, 96 + (i - (lines.length - 1) / 2) * 16));
+}
+
+/* ------------------------------------------------------------------ */
+/* Persistência de saves (.sav) em IndexedDB                           */
+/* ------------------------------------------------------------------ */
+
+function openSaveDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('ndsemu_saves', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('saves');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveGet(key) {
+  try {
+    const db = await openSaveDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('saves', 'readonly');
+      const req = tx.objectStore('saves').get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch { return null; }
+}
+
+async function savePut(key, bytes) {
+  try {
+    const db = await openSaveDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('saves', 'readwrite');
+      tx.objectStore('saves').put(bytes, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch { /* não bloqueia o jogo */ }
+}
+
+/* ------------------------------------------------------------------ */
+/* Nintendo DS — melonDS WASM                                          */
+/* ------------------------------------------------------------------ */
+
+// Teclas do app (touch controls + gamepad via MainActivity) -> botões do melonDS
+const NDS_KEYMAP = {
+  ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT',
+  z: 'A', x: 'B', a: 'X', s: 'Y', l: 'L', r: 'R',
+  Enter: 'START', Shift: 'SELECT',
+  GAMEPAD_DPAD_UP: 'UP', GAMEPAD_DPAD_DOWN: 'DOWN',
+  GAMEPAD_DPAD_LEFT: 'LEFT', GAMEPAD_DPAD_RIGHT: 'RIGHT',
+  GAMEPAD_A: 'A', GAMEPAD_B: 'B', GAMEPAD_X: 'X', GAMEPAD_Y: 'Y',
+  GAMEPAD_L: 'L', GAMEPAD_R: 'R',
+  GAMEPAD_START: 'START', GAMEPAD_SELECT: 'SELECT',
+};
+
+// Frames XRGB8888 (bytes B,G,R,X) -> dois ImageData 256x192 (tela sup./inf.)
+let topImageData = null, botImageData = null;
+
+function blitNdsFrame() {
+  if (!ndsPlayer) return;
+  const f = ndsPlayer.getFrame();
+  if (!f) return;
+  const topCanvas = ensureScreenCanvas('top');
+  const botCanvas = ensureScreenCanvas('bottom');
+  if (!topCanvas || !botCanvas) return;
+  const topCtx = topCanvas.getContext('2d');
+  const botCtx = botCanvas.getContext('2d');
+
+  if (f.rotation !== 0 || f.width !== 256 || f.height !== 384) {
+    // Raro (jogos que giram a tela): desenha o frame inteiro numa tela só
+    const tmp = document.createElement('canvas');
+    tmp.width = f.width; tmp.height = f.height;
+    const tmpCtx = tmp.getContext('2d');
+    const img = tmpCtx.createImageData(f.width, f.height);
+    const src = new Uint32Array(f.data.buffer, f.data.byteOffset, f.data.byteLength >> 2);
+    const dst = new Uint32Array(img.data.buffer);
+    const strideWords = f.stride >> 2;
+    for (let y = 0; y < f.height; y++) {
+      for (let x = 0; x < f.width; x++) {
+        dst[y * f.width + x] = (src[y * strideWords + x] & 0x00ffffff) | 0xff000000;
+      }
+    }
+    tmpCtx.putImageData(img, 0, 0);
+    topCtx.imageSmoothingEnabled = false;
+    topCtx.fillStyle = '#000';
+    topCtx.fillRect(0, 0, 256, 192);
+    topCtx.drawImage(tmp, 0, 0, 256, 192);
+    return;
+  }
+
+  if (!topImageData) topImageData = topCtx.createImageData(256, 192);
+  if (!botImageData) botImageData = botCtx.createImageData(256, 192);
+  const top32 = new Uint32Array(topImageData.data.buffer);
+  const bot32 = new Uint32Array(botImageData.data.buffer);
+  const src = new Uint32Array(f.data.buffer, f.data.byteOffset, f.data.byteLength >> 2);
+  const strideWords = f.stride >> 2;
+  for (let y = 0; y < 192; y++) {
+    const rowTop = y * strideWords;
+    const rowBot = (y + 192) * strideWords;
+    const out = y * 256;
+    for (let x = 0; x < 256; x++) {
+      top32[out + x] = (src[rowTop + x] & 0x00ffffff) | 0xff000000;
+      bot32[out + x] = (src[rowBot + x] & 0x00ffffff) | 0xff000000;
+    }
+  }
+  topCtx.putImageData(topImageData, 0, 0);
+  botCtx.putImageData(botImageData, 0, 0);
+}
+
+async function startNds(rom) {
+  const buffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
+  const romBytes = new Uint8Array(buffer);
+  const saveKey = 'nds:' + rom.name;
+
+  // Canvas oculto onde o player renderiza (nós fatiamos o frame nas 2 telas)
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-9999px;top:0;width:256px;height:384px;overflow:hidden;';
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 384;
+  host.appendChild(canvas);
+  document.body.appendChild(host);
+
+  const saved = await saveGet(saveKey);
+
+  ndsPlayer = await VideoPlayer.create({
+    canvas,
+    container: host,
+    moduleUrl: new URL('./lib/melonds/melonds.js', location.href).href,
+    backend: 'auto',
+    threadedRenderer: true,
+    audio: true,
+    onStatus: (m) => { if (m.level === 'err') console.warn('[melonDS]', m.text); },
+  });
+
+  ndsPlayer.on('error', (e) => console.error('[melonDS]', e.code, e.message));
+  ndsPlayer.on('frame', blitNdsFrame);
+
+  await ndsPlayer.loadRom(romBytes, { save: saved });
+  ndsPlayer.saves.onSave((bytes) => { savePut(saveKey, bytes); }, 500);
+
+  // Input: teclado físico/toque do app (mapeia key -> botão diretamente)
+  const pressed = new Set();
+  const sendButton = (name, down) => {
+    if (!ndsPlayer) return;
+    if (down && !pressed.has(name)) { pressed.add(name); ndsPlayer.button(name, true); }
+    if (!down && pressed.has(name)) { pressed.delete(name); ndsPlayer.button(name, false); }
+  };
+  const onKeyDown = (e) => {
+    const b = NDS_KEYMAP[e.key];
+    if (b) { sendButton(b, true); if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault(); }
+  };
+  const onKeyUp = (e) => {
+    const b = NDS_KEYMAP[e.key];
+    if (b) sendButton(b, false);
+  };
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  detachers.push(() => {
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+  });
+
+  // Gamepad Bluetooth (API Gamepad nativa)
+  detachers.push(ndsPlayer.attachGamepad());
+  // Touch na tela inferior (pantalla touch do DS)
+  const botCanvas = ensureScreenCanvas('bottom');
+  if (botCanvas) detachers.push(ndsPlayer.attachPointer(botCanvas));
+
+  ndsPlayer.start();
+  ndsPlayer.unlockAudio();
+  activeSystem = 'nds';
+}
+
+/* ------------------------------------------------------------------ */
+/* GBA / GBC / GB — mGBA WASM                                          */
+/* ------------------------------------------------------------------ */
+
+// Teclas do app -> KeyboardEvent.code que o mGBA entende (DEFAULT_KEYMAP dele)
+const GBA_KEYMAP = {
+  ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight',
+  z: 'KeyX',   // A no mapa do mGBA
+  x: 'KeyZ',   // B no mapa do mGBA
+  l: 'KeyA',   // L
+  r: 'KeyS',   // R
+  Enter: 'Enter',
+  Shift: 'ShiftRight',
+  GAMEPAD_DPAD_UP: 'ArrowUp', GAMEPAD_DPAD_DOWN: 'ArrowDown',
+  GAMEPAD_DPAD_LEFT: 'ArrowLeft', GAMEPAD_DPAD_RIGHT: 'ArrowRight',
+  GAMEPAD_A: 'KeyX', GAMEPAD_B: 'KeyZ',
+  GAMEPAD_L: 'KeyA', GAMEPAD_R: 'KeyS',
+  GAMEPAD_START: 'Enter', GAMEPAD_SELECT: 'ShiftRight',
+};
+
+async function startGba(rom) {
+  const buffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
+
+  const topHolder = ensureScreenCanvas('top');
+  if (!topHolder) throw new Error('Tela superior não encontrada');
+  // O SDK monta o próprio canvas dentro do elemento
+  const mountPoint = document.getElementById('top-content');
+  mountPoint.innerHTML = '';
+  const mountDiv = document.createElement('div');
+  mountDiv.style.cssText = 'width:100%;height:100%;display:flex;align-items:center;justify-content:center;';
+  mountPoint.appendChild(mountDiv);
+
+  drawScreenMessage('bottom', 'GBA/GBC:\no jogo roda na tela de cima');
+
+  const sdk = new MgbaSDK();
+  gbaPlay = await sdk
+    .options({ system: 'auto', aspect: 'native', gamepads: true })
+    .assets({ rom: () => buffer })
+    .storage({ namespace: 'ndsemu' })
+    .mount(mountDiv)
+    .start();
+
+  // Teclas do app (touch + gamepad virtual da MainActivity) -> codes do mGBA
+  const synth = (type, key, down) => {
+    const code = GBA_KEYMAP[key];
+    if (!code) return;
+    mountDiv.dispatchEvent(new KeyboardEvent(type, { code, key: '', bubbles: true }));
+  };
+  const onKeyDown = (e) => synth('keydown', e.key, true);
+  const onKeyUp = (e) => synth('keyup', e.key, false);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  detachers.push(() => {
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+  });
+
+  activeSystem = 'gba';
+}
+
+/* ------------------------------------------------------------------ */
+/* API pública                                                         */
+/* ------------------------------------------------------------------ */
+
+W.ready = true;
+
+W.canHandle = (type) => type === 'nds' || type === 'gba' || type === 'gbc' || type === 'gb';
+
+W.start = async (rom) => {
+  await W.stop();
+  if (rom.type === 'nds') {
+    await startNds(rom);
+  } else {
+    await startGba(rom);
+  }
+};
+
+W.stop = async () => {
+  detachers.forEach((fn) => { try { fn(); } catch {} });
+  detachers = [];
+  try { if (ndsPlayer) await ndsPlayer.dispose(); } catch {}
+  ndsPlayer = null;
+  try { if (gbaPlay) await gbaPlay.destroy(); } catch {}
+  gbaPlay = null;
+  activeSystem = null;
+  clearScreenCanvas('top');
+  clearScreenCanvas('bottom');
+};
+
+W.isActive = () => activeSystem !== null;
+
+console.log('[WasmIntegration] núcleos reais carregados: melonDS (NDS) + mGBA (GBA/GBC/GB)');
