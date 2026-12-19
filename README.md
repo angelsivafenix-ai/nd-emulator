@@ -17,25 +17,39 @@ Este é um app Android nativo em **Kotlin** que carrega o emulador NDS/GBA/GBC e
 Baixe o APK mais recente em:
 https://github.com/angelsivafenix-ai/nd-emulator/releases
 
-## 🔧 Núcleos de Emulação (Futuro - WASM)
+## 🔧 Núcleos de Emulação (WASM — inclusos)
 
-O app inclui uma **camada de abstração** pronta para integrar núcleos de emulação reais via WebAssembly (WASM) no futuro.
+Os núcleos reais **já vêm embutidos** no app (compilados para WebAssembly):
 
-### Estrutura preparada:
+| Sistema | Núcleo | BIOS |
+|---------|--------|------|
+| Nintendo DS | melonDS DS v1.4.0 (`lib/melonds/`) | **Não precisa** (FreeBIOS embutido) |
+| GBA / GBC / GB | mGBA (`lib/mgba/`) | Opcional (substituto de alta precisão) |
+
+O app é servido por um **servidor HTTP local** (127.0.0.1, porta fixa 8765) com
+headers COOP/COEP — necessário para SharedArrayBuffer (pthreads do melonDS),
+AudioWorklet e OPFS/IndexedDB (saves persistentes entre sessões).
+
+### Estrutura:
 
 ```
 app/src/main/assets/
-├── wasm/          <- Coloque .wasm aqui (melonds.wasm, mgba.wasm)
-├── bios/          <- Coloque BIOS aqui (biosnds.rom, gba_bios.bin)
-└── www/           <- Emulador HTML5 (atual - modo demo)
+├── www/
+│   ├── lib/melonds/   <- melonds.js + melonds.wasm + API JS (melonDS DS v1.4.0)
+│   ├── lib/mgba/      <- mgba.js + mgba.wasm + SDK (mGBA)
+│   ├── js/wasm-integration.js  <- liga os núcleos reais à UI do app
+│   └── ...            <- UI (menu, touch controls, fallback demo)
+├── wasm/              <- scripts de rebuild dos núcleos (build-all-wasm.sh)
+└── bios/              <- BIOS opcionais (GBA: gba_bios.bin)
 ```
 
-### Como ativar o núcleo WASM (quando disponível):
+### Para rebuildar os núcleos:
 
-1. Compile melonDS ou mGBA para WebAssembly
-2. Coloque o `.wasm` em `app/src/main/assets/wasm/`
-3. Coloque BIOS em `app/src/main/assets/bios/`
-4. Reinicie o app → Menu → Núcleo de Emulação → WASM
+```bash
+source ~/emsdk/emsdk_env.sh
+cd app/src/main/assets/wasm
+./build-all-wasm.sh        # ou: ./build-all-wasm.sh melonds | mgba
+```
 
 ### Arquivos de BIOS necessários:
 
@@ -53,9 +67,10 @@ app/src/main/assets/
 ## 🎮 Como usar
 
 1. Instale o APK no Android
-2. Adicione ROMs (.nds, .gba, .gbc, .gb) na pasta `roms/` do celular
-3. Abra o app → selecione o jogo na lista com capa
-4. Use gamepad Bluetooth ou controles touch na tela
+2. Abra o app → **Carregar Jogo** → escolha a ROM (.nds, .gba, .gbc, .gb, .zip)
+3. Use gamepad Bluetooth ou controles touch na tela
+4. **ESC** (ou botão back duplo) pausa o jogo e abre o menu: save states reais,
+   cheats, configurações, continuar
 
 O app verifica atualizações automaticamente ao abrir.
 

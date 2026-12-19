@@ -99,7 +99,8 @@
       <button class="btn-secondary" id="btn-cancel">Cancelar</button>
     </div>
     <div class="demo-note">
-      <strong>Modo Demo:</strong> sem núcleo de emulação nativo, o emulador exibe telas de teste e informações da ROM.
+      <strong>Núcleos reais:</strong> NDS usa melonDS (WASM, sem BIOS) e GBA/GBC/GB usam mGBA (WASM).
+      Se o núcleo falhar, o modo demo ativa como fallback.
     </div>
   </div>
 </div>
@@ -124,6 +125,16 @@
   </div>
 </div>
 
+<!-- Overlay de carregamento do núcleo -->
+<div id="loading-overlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:500; align-items:center; justify-content:center; flex-direction:column; color:#0f0; font-family:monospace;">
+  <div id="loading-text" style="font-size:14px;">Carregando núcleo...</div>
+  <div style="margin-top:12px; width:40px; height:40px; border:3px solid #333; border-top-color:#0f0; border-radius:50%; animation:spin 1s linear infinite;"></div>
+</div>
+<style>@keyframes spin { to { transform: rotate(360deg); } }</style>
+
+<!-- Toast de feedback -->
+<div id="toast" style="position:fixed; bottom:80px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.85); color:#0f0; padding:8px 16px; border-radius:6px; font-family:monospace; font-size:12px; z-index:600; opacity:0; transition:opacity 0.3s; pointer-events:none; max-width:90%; text-align:center;"></div>
+
 <script src="js/vendor/jszip.min.js"></script>
 <script type="module" src="js/wasm-integration.js"></script>
 <script src="js/systems/core-emulator.js"></script>
@@ -145,11 +156,8 @@
     }
   }, 2000);
 
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./service-worker.js').catch((err) => {
-      console.log('SW falhou: ', err);
-    });
-  }
+  // Service worker removido de propósito: o app é servido por um servidor
+  // local (127.0.0.1) e o cache do SW causava conteúdo obsoleto após updates.
 </script>
 </body>
 </html>

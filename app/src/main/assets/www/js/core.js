@@ -130,15 +130,17 @@ const Core = (() => {
     keys.add(key);
     // Atalhos de sistema
     if (e.key === 'o' || e.key === 'O') Core.openRomLoader();
-    if (e.key === 'Escape') Core.returnToMenu();
-    if (e.key === 'r' || e.key === 'R') Core.resetGame();
-    // Save States
-    if (e.key === 's' || e.key === 'S') {
-      Core.saveState(1);
+    if (e.key === 'Escape') {
+      // Com um jogo rodando no núcleo real: pausa e abre o menu
+      // (save states, continuar). Sem jogo: volta ao menu direto.
+      if (state.running && window.WasmIntegration && window.WasmIntegration.isActive()) {
+        Core.togglePauseMenu();
+      } else {
+        Core.returnToMenu();
+      }
     }
-    if (e.key === 'l' || e.key === 'L') {
-      Core.loadState(1);
-    }
+    // Obs.: atalhos S/L/R de save/reset foram REMOVIDOS — conflitam com os
+    // botões touch do jogo (s=Y, l=L, r=R). Save states agora ficam no menu de pausa.
   }
   function onKeyUp(e) {
     const key = resolveGamepadKey(e.key);
@@ -155,6 +157,54 @@ const Core = (() => {
   // ===== API pública =====
 
   Core.state = state;
+
+  // Flag: jogo pausado com o menu aberto (ESC)
+  Core.pausedForMenu = false;
+
+  // Toast de feedback rápido
+  Core.toast = function (msg, ms = 2200) {
+    const t = document.getElementById('toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.style.opacity = '1';
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => { t.style.opacity = '0'; }, ms);
+  };
+
+  // Overlay de carregamento do núcleo
+  Core.showLoading = function (msg) {
+    const o = document.getElementById('loading-overlay');
+    const t = document.getElementById('loading-text');
+    if (t && msg) t.textContent = msg;
+    if (o) o.style.display = 'flex';
+  };
+
+  Core.hideLoading = function () {
+    const o = document.getElementById('loading-overlay');
+    if (o) o.style.display = 'none';
+  };
+
+  // Menu de pausa: pausa o núcleo real e mostra o menu (ESC de novo = continua)
+  Core.togglePauseMenu = function () {
+    const menu = document.getElementById('system-menu');
+    if (!menu) return;
+    if (menu.classList.contains('hidden')) {
+      if (window.WasmIntegration) window.WasmIntegration.pause();
+      Core.pausedForMenu = true;
+      Core.updateMenuStatus('Jogo pausado');
+      menu.classList.remove('hidden');
+      if (window.Menu && Menu.renderSystemIcons) Menu.renderSystemIcons();
+    } else {
+      Core.resumeFromMenu();
+    }
+  };
+
+  Core.resumeFromMenu = function () {
+    const menu = document.getElementById('system-menu');
+    if (menu) menu.classList.add('hidden');
+    Core.pausedForMenu = false;
+    if (window.WasmIntegration) window.WasmIntegration.resume();
+  };
 
   Core.init = function () {
     try {
@@ -305,17 +355,23 @@ const Core = (() => {
     Core.updateMenuStatus(`Jogo carregado: ${rom.name}`);
     Core.addRecentRom(rom.name, rom.type);
 
-    // Núcleo real (WASM: melonDS/mGBA) quando disponível; senão, demo
-    if (window.WasmIntegration && window.WasmIntegration.canHandle(rom.type)) {
+    // Núcleo real (WASM: melonDS/mGBA) quando disponível; senão, demo.
+    // O usuário pode forçar o modo demo no menu "Núcleo de Emulação".
+    const forceDemo = (() => { try { return localStorage.getItem('nds_force_demo') === '1'; } catch { return false; } })();
+    if (!forceDemo && window.WasmIntegration && window.WasmIntegration.canHandle(rom.type)) {
       Core.updateMenuStatus(`Carregando núcleo real (${rom.type.toUpperCase()})...`);
-      window.WasmIntegration.start(rom).catch((err) => {
-        console.error('Falha no núcleo WASM, caindo para demo:', err);
-        Core.updateMenuStatus('Erro no núcleo real (modo demo): ' + err.message);
-        const sysName = state.system + 'System';
-        if (window[sysName] && window[sysName].init) {
-          window[sysName].init(rom);
-        }
-      });
+      Core.showLoading(`Carregando núcleo ${rom.type.toUpperCase()}...`);
+      window.WasmIntegration.start(rom)
+        .then(() => Core.hideLoading())
+        .catch((err) => {
+          Core.hideLoading();
+          console.error('Falha no núcleo WASM, caindo para demo:', err);
+          Core.updateMenuStatus('Erro no núcleo real (modo demo): ' + err.message);
+          const sysName = state.system + 'System';
+          if (window[sysName] && window[sysName].init) {
+            window[sysName].init(rom);
+          }
+        });
     } else if (EmulatorCore.isDemo()) {
       const sysName = state.system + 'System';
       if (window[sysName] && window[sysName].init) {
@@ -371,37 +427,62 @@ const Core = (() => {
   // ===== Save States =====
   const SAVE_SLOTS = 4;
 
-  Core.saveState = function (slot) {
+  Core.saveState = async function (slot) {
+    // Núcleo real (WASM): save state de verdade
+    if (window.WasmIntegration && window.WasmIntegration.isActive()) {
+      try {
+        const ok = await window.WasmIntegration.saveState(slot);
+        Core.toast(ok ? `Estado salvo no slot ${slot}` : 'Falha ao salvar estado');
+        return ok;
+      } catch (e) {
+        console.error('Erro ao salvar estado:', e);
+        Core.toast('Erro ao salvar: ' + (e.message || e));
+        return false;
+      }
+    }
+    // Modo demo: metadados no localStorage (comportamento antigo)
     if (!state.rom) {
-      alert('Nenhum jogo carregado!');
+      Core.toast('Nenhum jogo carregado!');
       return false;
     }
     try {
       const saveData = {
-        rom: state.rom,
+        rom: { name: state.rom.name, type: state.rom.type },
         system: state.system,
         frame: state.frameCount,
         timestamp: Date.now()
       };
       localStorage.setItem(`nds_save_${slot}`, JSON.stringify(saveData));
-      Core.updateMenuStatus(`Estado salvo no slot ${slot}`);
+      Core.toast(`Estado salvo no slot ${slot}`);
       return true;
     } catch (e) {
       console.error('Erro ao salvar estado:', e);
-      alert('Erro ao salvar estado!');
+      Core.toast('Erro ao salvar estado!');
       return false;
     }
   };
 
-  Core.loadState = function (slot) {
+  Core.loadState = async function (slot) {
+    // Núcleo real (WASM): load state de verdade
+    if (window.WasmIntegration && window.WasmIntegration.isActive()) {
+      try {
+        const ok = await window.WasmIntegration.loadState(slot);
+        Core.toast(ok ? `Estado carregado do slot ${slot}` : `Slot ${slot} vazio ou incompatível`);
+        return ok;
+      } catch (e) {
+        console.error('Erro ao carregar estado:', e);
+        Core.toast('Erro ao carregar: ' + (e.message || e));
+        return false;
+      }
+    }
+    // Modo demo
     try {
       const saved = localStorage.getItem(`nds_save_${slot}`);
       if (!saved) {
-        alert(`Slot ${slot} vazio!`);
+        Core.toast(`Slot ${slot} vazio!`);
         return false;
       }
       const saveData = JSON.parse(saved);
-      state.rom = saveData.rom;
       state.system = saveData.system;
       state.frameCount = saveData.frame || 0;
       state.running = true;
@@ -410,17 +491,11 @@ const Core = (() => {
       if ($romLoader) $romLoader.classList.add('hidden');
       if ($systemMenu) $systemMenu.classList.add('hidden');
 
-      // Inicializa sistema específico
-      const sysName = state.system + 'System';
-      if (window[sysName] && window[sysName].init) {
-        window[sysName].init(state.rom);
-      }
-
-      Core.updateMenuStatus(`Estado carregado do slot ${slot}`);
+      Core.toast(`Estado carregado do slot ${slot}`);
       return true;
     } catch (e) {
       console.error('Erro ao carregar estado:', e);
-      alert('Erro ao carregar estado!');
+      Core.toast('Erro ao carregar estado!');
       return false;
     }
   };
@@ -663,6 +738,7 @@ const Core = (() => {
     state.running = false;
     state.system = null;
     state.rom = null;
+    Core.pausedForMenu = false;
     clearScreens();
 
     // Desliga o núcleo real (WASM) se estiver ativo

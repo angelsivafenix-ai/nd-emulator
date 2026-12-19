@@ -300,6 +300,80 @@ async function startGba(rom) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Save States reais                                                    */
+/* melonDS: bytes via player.saves + IndexedDB (slots 1-4)             */
+/* mGBA: slots 0-3 gerenciados pelo próprio SDK (OPFS)                 */
+/* ------------------------------------------------------------------ */
+
+let currentRom = null; // { name, type } do jogo em execução
+
+function openStatesDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('ndsemu_states', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('states');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function stateGet(slot) {
+  try {
+    const db = await openStatesDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('states', 'readonly');
+      const req = tx.objectStore('states').get(slot);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch { return null; }
+}
+
+async function statePut(slot, bytes, meta) {
+  const db = await openStatesDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction('states', 'readwrite');
+    tx.objectStore('states').put({ bytes, ...meta }, slot);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function stateDel(slot) {
+  const db = await openStatesDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction('states', 'readwrite');
+    tx.objectStore('states').delete(slot);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function stateListAll() {
+  try {
+    const db = await openStatesDb();
+    return await new Promise((resolve, reject) => {
+      const out = [];
+      const tx = db.transaction('states', 'readonly');
+      const store = tx.objectStore('states');
+      store.openCursor().onsuccess = (e) => {
+        const cursor = e.target.result;
+        if (cursor) {
+          const rec = cursor.value;
+          out.push({
+            slot: cursor.key,
+            romName: rec.romName || '?',
+            timestamp: rec.timestamp || 0,
+            size: rec.bytes ? rec.bytes.byteLength : 0,
+          });
+          cursor.continue();
+        } else resolve(out);
+      };
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch { return []; }
+}
+
+/* ------------------------------------------------------------------ */
 /* API pública                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -307,8 +381,72 @@ W.ready = true;
 
 W.canHandle = (type) => type === 'nds' || type === 'gba' || type === 'gbc' || type === 'gb';
 
+W.pause = () => {
+  try { if (ndsPlayer) ndsPlayer.pause(); } catch {}
+  try { if (gbaPlay) gbaPlay.pause('menu'); } catch {}
+};
+
+W.resume = () => {
+  try { if (ndsPlayer) ndsPlayer.resume(); } catch {}
+  try { if (gbaPlay) gbaPlay.resume('menu'); } catch {}
+};
+
+/** Salva o estado no slot (1-4). Retorna true em sucesso. */
+W.saveState = async (slot) => {
+  if (activeSystem === 'nds' && ndsPlayer) {
+    const bytes = await ndsPlayer.saves.saveState();
+    if (!bytes || !bytes.length) throw new Error('Nada para salvar (jogo sem estado?)');
+    await statePut(slot, bytes, {
+      romName: currentRom ? currentRom.name : '?',
+      timestamp: Date.now(),
+    });
+    return true;
+  }
+  if (activeSystem === 'gba' && gbaPlay) {
+    await gbaPlay.states.save(slot - 1);
+    return true;
+  }
+  return false;
+};
+
+/** Carrega o estado do slot (1-4). Retorna true se carregou. */
+W.loadState = async (slot) => {
+  if (activeSystem === 'nds' && ndsPlayer) {
+    const rec = await stateGet(slot);
+    if (!rec) return false;
+    await ndsPlayer.saves.loadState(rec.bytes);
+    return true;
+  }
+  if (activeSystem === 'gba' && gbaPlay) {
+    return !!(await gbaPlay.states.load(slot - 1));
+  }
+  return false;
+};
+
+W.deleteState = async (slot) => {
+  if (activeSystem === 'nds') { await stateDel(slot); return; }
+  if (activeSystem === 'gba' && gbaPlay) { await gbaPlay.states.remove(slot - 1); }
+};
+
+/** Lista os slots: [{ slot, romName, timestamp, size }] */
+W.listStates = async () => {
+  if (activeSystem === 'nds') return stateListAll();
+  if (activeSystem === 'gba' && gbaPlay) {
+    return gbaPlay.states.list()
+      .filter((s) => s.slot < 4)
+      .map((s) => ({
+        slot: s.slot + 1,
+        romName: currentRom ? currentRom.name : '?',
+        timestamp: s.savedAt || 0,
+        size: 0,
+      }));
+  }
+  return [];
+};
+
 W.start = async (rom) => {
   await W.stop();
+  currentRom = { name: rom.name, type: rom.type };
   if (rom.type === 'nds') {
     await startNds(rom);
   } else {

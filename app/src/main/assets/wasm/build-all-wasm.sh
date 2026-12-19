@@ -1,121 +1,138 @@
-#!/bin/bash
-===============================================================================
-  Script Master: Compilar melonDS + mGBA para WebAssembly (WASM)
-  Repositórios locais já clonados:
-    /home/terrinhavilson01/melonds  (Nintendo DS)
-    /home/terrinhavilson01/mgba     (GBA / GBC / GB)
-===============================================================================
+#!/usr/bin/env bash
+# =============================================================================
+#  Build master: melonDS (NDS) + mGBA (GBA/GBC/GB) para WebAssembly
+#
+#  Compila os dois núcleos com Emscripten e instala os artefatos em
+#  assets/www/lib/melonds/ e assets/www/lib/mgba/ (usados pelo app).
+#
+#  Pré-requisitos:
+#    - emsdk ativado (emcc/emcmake no PATH)  — testado com Emscripten 7.0.5
+#    - cmake, ninja, git, node/npm (SDK do mGBA)
+#
+#  Uso:
+#    ./build-all-wasm.sh            # compila os dois
+#    ./build-all-wasm.sh melonds    # só o núcleo NDS
+#    ./build-all-wasm.sh mgba       # só o núcleo GBA/GBC/GB
+# =============================================================================
+set -euo pipefail
 
-Pré-requisitos:
-  - Emscripten SDK (emsdk) instalado e ativado
-  - CMake, Ninja, Git
-  - Pelo menos 5 GB de espaço livre em disco
-  - Cerca de 15-30 minutos de tempo de compilação
+ASSETS_WASM="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WWW_DIR="$(cd "$ASSETS_WASM/.." && pwd)"          # .../assets/www
+WORK="${WORK_DIR:-$HOME/wasm-build}"              # área de build (fora do repo)
+TARGET="${1:-all}"
+JOBS="$(nproc 2>/dev/null || echo 2)"
 
-===============================================================================
+mkdir -p "$WORK"
 
-set -e
+command -v emcc >/dev/null 2>&1 || { echo "ERRO: emcc não encontrado — ative o emsdk (source emsdk_env.sh)"; exit 1; }
+command -v cmake >/dev/null 2>&1 || { echo "ERRO: cmake não encontrado"; exit 1; }
+echo "✅ Emscripten: $(emcc --version | head -1)"
 
-MELONDS_DIR="/home/terrinhavilson01/melonds"
-MGBA_DIR="/home/terrinhavilson01/mgba"
-PROJECT_DIR="/home/terrinhavilson01/nds-emulator-android"
-WASM_DIR="$PROJECT_DIR/app/src/main/assets/wasm"
-BIOS_DIR="$PROJECT_DIR/app/src/main/assets/bios"
+# =============================================================================
+#  melonDS (Nintendo DS) — port: https://github.com/soyangelromero/melonds-wasm
+# =============================================================================
+build_melonds() {
+  echo ""
+  echo "=============================================="
+  echo "  melonDS DS v1.4.0 -> WASM"
+  echo "=============================================="
+  local SRC="$WORK/melonds-wasm"
+  if [ ! -d "$SRC/.git" ]; then
+    git clone --recurse-submodules https://github.com/soyangelromero/melonds-wasm.git "$SRC"
+  fi
+  cd "$SRC"
 
-echo "=============================================="
-echo "  NDS Emulator - Build Master WASM"
-echo "=============================================="
+  # 1) Configura o CMake (baixa as fontes do melonDS via FetchContent)
+  emcmake cmake -S third_party/melonds-ds -B build/melonds \
+    -DCMAKE_BUILD_TYPE=Release \
+    -UHAVE_MMAP -UHAVE_MMAN \
+    -DCMAKE_C_FLAGS="-pthread -msimd128 -matomics -mbulk-memory -fwasm-exceptions" \
+    -DCMAKE_CXX_FLAGS="-pthread -msimd128 -matomics -mbulk-memory -fwasm-exceptions" \
+    -DMELONDSDS_STATIC=ON \
+    -DENABLE_JIT=OFF -DENABLE_OPENGL=OFF -DENABLE_COMPUTE_RENDERER=OFF \
+    -DENABLE_NETWORKING=OFF -DENABLE_DYNAMIC=OFF -DENABLE_EGL=OFF \
+    -DENABLE_THREADED_RENDERER=ON \
+    -DTRACY_ENABLE=OFF -DBUILD_AS_SHARED_LIBRARY=OFF -DBUILD_TESTING=OFF \
+    -DENABLE_LTO=OFF -DENABLE_LTO_RELEASE=OFF
+
+  # 2) Patches de compatibilidade com libc++ novo (emsdk >= 7 não inclui
+  #    <algorithm>/<cstdlib> transitivamente). Idempotente.
+  local MSRC="build/melonds/_deps/melonds-src/src"
+  local SUB="third_party/melonds-ds"
+  for f in FreeBIOS CP15 DSi DSi_SD GBACart GPU GPU_OpenGL NDSCart NDS SPI_Firmware Utils Wifi; do
+    grep -q '#include <algorithm>' "$MSRC/$f.cpp" 2>/dev/null || \
+      sed -i '0,/#include/s;//#include <algorithm>\n#include/' "$MSRC/$f.cpp"
+  done
+  for f in Savestate SPU; do
+    grep -q '#include <cstdlib>' "$MSRC/$f.cpp" 2>/dev/null || \
+      sed -i '0,/#include/s;//#include <cstdlib>\n#include/' "$MSRC/$f.cpp"
+  done
+  for f in src/libretro/retro/task_queue.cpp src/libretro/retro/resampler.cpp src/libretro/tracy/memory.cpp; do
+    grep -q '#include <cstdlib>' "$SUB/$f" 2>/dev/null || \
+      sed -i '0,/#include/s;//#include <cstdlib>\n#include/' "$SUB/$f"
+  done
+  grep -q '#include <stdlib.h>' "$SUB/src/glib-stub/glib.c" 2>/dev/null || \
+    sed -i '0,/#include/s;//#include <stdlib.h>\n#include/' "$SUB/src/glib-stub/glib.c"
+  for f in config/console core/core input/cursor libretro net/net platform/file platform/semaphore render/render render/software screenlayout sram; do
+    grep -q '#include <algorithm>' "$SUB/src/libretro/$f.cpp" 2>/dev/null || \
+      sed -i '0,/#include/s;//#include <algorithm>\n#include/' "$SUB/src/libretro/$f.cpp"
+  done
+  echo "✅ patches de include aplicados"
+
+  # 3) Compila o núcleo (scripts/build-core.sh do port: patches + cmake + make)
+  bash scripts/build-core.sh
+
+  # 4) Linka o host -> dist/melonds.js + dist/melonds.wasm
+  mkdir -p dist
+  bash scripts/build-host.sh
+
+  # 5) Instala no app
+  rm -rf "$WWW_DIR/lib/melonds"
+  mkdir -p "$WWW_DIR/lib/melonds"
+  cp -r js "$WWW_DIR/lib/melonds/js"
+  cp dist/melonds.js dist/melonds.wasm "$WWW_DIR/lib/melonds/"
+  echo "✅ melonDS instalado em assets/www/lib/melonds/"
+  ls -lh "$WWW_DIR/lib/melonds/melonds.wasm"
+}
+
+# =============================================================================
+#  mGBA (GBA/GBC/GB) — port: https://github.com/wasm-gaming/mGBA-wasm
+# =============================================================================
+build_mgba() {
+  echo ""
+  echo "=============================================="
+  echo "  mGBA -> WASM + SDK"
+  echo "=============================================="
+  command -v node >/dev/null 2>&1 || { echo "ERRO: node não encontrado (necessário para o SDK)"; exit 1; }
+  local SRC="$WORK/mgba-wasm"
+  if [ ! -d "$SRC/.git" ]; then
+    git clone https://github.com/wasm-gaming/mGBA-wasm.git "$SRC"
+  fi
+  cd "$SRC"
+
+  # 1) Núcleo WASM (clona o mGBA pinado e compila com emcmake + shim)
+  bash scripts/build-mgba.sh
+
+  # 2) SDK TypeScript (mgba.sdk.js etc.) + runtime do contrato
+  npm install
+  make build-sdk
+
+  # 3) Instala no app
+  rm -rf "$WWW_DIR/lib/mgba"
+  mkdir -p "$WWW_DIR/lib/mgba"
+  cp -r dist/mgba/. "$WWW_DIR/lib/mgba/"
+  echo "✅ mGBA instalado em assets/www/lib/mgba/"
+  ls -lh "$WWW_DIR/lib/mgba/mgba.wasm"
+}
+
+case "$TARGET" in
+  melonds) build_melonds ;;
+  mgba)    build_mgba ;;
+  all)     build_melonds; build_mgba ;;
+  *) echo "Alvo desconhecido: $TARGET (use: melonds | mgba | all)"; exit 2 ;;
+esac
+
 echo ""
-
-# Verificar Emscripten
-if ! command -v emcc &> /dev/null; then
-    echo "❌ ERRO: Emscripten SDK (emcc) não encontrado!"
-    echo ""
-    echo "  Instale com:"
-    echo "    git clone https://github.com/emscripten-core/emsdk.git ~/emsdk"
-    echo "    cd ~/emsdk && ./emsdk install latest && ./emsdk activate latest"
-    echo "    source ./emsdk_env.sh"
-    echo ""
-    exit 1
-fi
-
-echo "✅ Emscripten encontrado: $(emcc --version | head -1)"
-echo ""
-
-# Verificar espaço em disco
-AVAILABLE=$(df -h /home/ | awk 'NR==2 {print $4}')
-echo "💾 Espaço disponível em /home/: $AVAILABLE"
-echo ""
-
-# Compilar melonDS (NDS)
 echo "=============================================="
-echo "  Compilando melonDS para WASM..."
+echo "  ✅ Concluído. Rebuilde o app: ./gradlew assembleRelease"
 echo "=============================================="
-cd "$MELONDS_DIR"
-rm -rf build-wasm
-mkdir build-wasm && cd build-wasm
-
-emcmake cmake .. \
-  -DENABLE_OPENGL=OFF \
-  -DENABLE_SDL=OFF \
-  -DENABLE_QT=OFF \
-  -DENABLE_JIT=OFF \
-  -DENABLE_CRASH_HANDLER=OFF \
-  -DENABLE_LIBFUSION=OFF \
-  -DCMAKE_BUILD_TYPE=Release \
-  -G Ninja
-
-emmake ninja -j$(nproc)
-
-if [ -f "src/melonds.wasm" ]; then
-    cp src/melonds.wasm "$WASM_DIR/melonds.wasm"
-    echo "✅ melonds.wasm copiado para $WASM_DIR/"
-else
-    echo "❌ ERRO: melonds.wasm não foi gerado!"
-    exit 1
-fi
-
-echo ""
-
-# Compilar mGBA (GBA/GBC)
-echo "=============================================="
-echo "  Compilando mGBA para WASM..."
-echo "=============================================="
-cd "$MGBA_DIR"
-rm -rf build-wasm
-mkdir build-wasm && cd build-wasm
-
-emcmake cmake .. \
-  -DENABLE_OPENGL=OFF \
-  -DENABLE_SDL=OFF \
-  -DENABLE_QT=OFF \
-  -DENABLE_JIT=OFF \
-  -DBUILD_TESTS=OFF \
-  -DCMAKE_BUILD_TYPE=Release \
-  -G Ninja
-
-emmake ninja -j$(nproc)
-
-if [ -f "src/mgba.wasm" ]; then
-    cp src/mgba.wasm "$WASM_DIR/mgba.wasm"
-    echo "✅ mgba.wasm copiado para $WASM_DIR/"
-else
-    echo "❌ ERRO: mgba.wasm não foi gerado!"
-    exit 1
-fi
-
-echo ""
-echo "=============================================="
-echo "  ✅ Compilação concluída com sucesso!"
-echo "=============================================="
-echo ""
-echo "  Arquivos gerados:"
-  ls -lh "$WASM_DIR/melonds.wasm" "$WASM_DIR/mgba.wasm" 2>/dev/null || true
-echo ""
-echo "  Próximos passos:"
-echo "  1. Coloque arquivos de BIOS em: $BIOS_DIR/"
-echo "     (biosnds.rom, biosnds9.rom, biosnds7.rom, gba_bios.bin)"
-echo "  2. Reinicie o app no Android"
-echo "  3. Menu → Núcleo de Emulação → WASM melonDS/mGBA"
-echo "  4. Carregue uma ROM (.nds, .gba, .gbc, .gb)"
-echo ""

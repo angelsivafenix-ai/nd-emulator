@@ -17,14 +17,18 @@ import java.io.ByteArrayInputStream
  */
 class AssetServer(
     private val assets: AssetManager,
-    private val root: String = "www"
-) : NanoHTTPD("127.0.0.1", 0) {
+    private val root: String = "www",
+    port: Int = DEFAULT_PORT
+) : NanoHTTPD("127.0.0.1", port) {
 
-    /** Porta efetivamente usada (0 = qualquer porta livre). */
-    fun localPort(): Int = try {
-        listeningPort
-    } catch (e: Exception) {
-        -1
+    companion object {
+        /**
+         * Porta FIXA: o origin do WebView (http://127.0.0.1:porta) é a chave
+         * do IndexedDB/OPFS. Porta aleatória = origin diferente a cada launch
+         * = saves perdidos entre sessões.
+         */
+        const val DEFAULT_PORT = 8765
+        val FALLBACK_PORTS = intArrayOf(8765, 8766, 8767, 8768, 8769)
     }
 
     override fun serve(session: IHTTPSession): Response {

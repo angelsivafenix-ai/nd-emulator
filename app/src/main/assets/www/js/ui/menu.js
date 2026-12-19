@@ -49,6 +49,19 @@ const Menu = (() => {
   Menu.renderSystemIcons = function () {
     if (!$icons) return;
     $icons.innerHTML = '';
+
+    // Jogo pausado (ESC): ícone "Continuar" primeiro
+    if (window.Core && Core.pausedForMenu) {
+      const cont = document.createElement('div');
+      cont.className = 'menu-icon';
+      cont.innerHTML = `
+        <div class="icon-img" style="background: linear-gradient(135deg, #c8e6c9, #a5d6a7);">▶️</div>
+        <div>Continuar</div>
+      `;
+      cont.addEventListener('click', () => Core.resumeFromMenu());
+      $icons.appendChild(cont);
+    }
+
     systemIcons.forEach((icon) => {
       const el = document.createElement('div');
       el.className = 'menu-icon';
@@ -281,49 +294,86 @@ const Menu = (() => {
   };
 
   // ===== Save States UI =====
-  Menu.showSaveStateMenu = function () {
+  // Com o núcleo real ativo (WASM), lista/salva/carrega estados de verdade.
+  // No modo demo, usa os metadados do localStorage.
+  Menu.showSaveStateMenu = async function () {
     if (!$icons) return;
     $icons.innerHTML = '';
+
+    const wasmActive = !!(window.WasmIntegration && WasmIntegration.isActive());
+    const gameRunning = wasmActive; // núcleo ativo = jogo carregado
 
     // Título
     $icons.innerHTML = `
       <div style="grid-column: 1 / -1; text-align:center; padding: 16px; font-size: 14px; font-weight: bold; color: #333;">
-        Save States
+        Save States ${wasmActive ? '(reais)' : '(demo)'}
       </div>
     `;
 
+    // Coleta infos dos slots
+    let infos = [];
+    if (wasmActive) {
+      try { infos = await WasmIntegration.listStates(); } catch { infos = []; }
+    } else {
+      for (let slot = 1; slot <= Core.SAVE_SLOTS; slot++) {
+        const info = Core.getSaveInfo(slot);
+        if (info) infos.push({ slot, ...info });
+      }
+    }
+
     for (let slot = 1; slot <= Core.SAVE_SLOTS; slot++) {
-      const info = Core.getSaveInfo(slot);
+      const info = infos.find((i) => i.slot === slot);
       const el = document.createElement('div');
       el.className = 'menu-icon save-slot';
       el.style.width = '160px';
-      el.style.height = '90px';
+      el.style.height = '100px';
       el.style.flexDirection = 'column';
       el.style.justifyContent = 'center';
       el.style.padding = '8px';
 
+      const btnStyle = (bg) => `flex:1; font-size:9px; padding:4px; background:${bg}; color:white; border:none; border-radius:3px; cursor:pointer;`;
+      let detail = '';
       if (info) {
-        const date = new Date(info.timestamp).toLocaleString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        el.innerHTML = `
-          <div style="font-size: 12px; font-weight: bold; color: #0078d7; margin-bottom: 4px;">Slot ${slot}</div>
-          <div style="font-size: 10px; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${info.romName}</div>
-          <div style="font-size: 9px; color: #666; margin-top: 4px;">${date} • Frame ${info.frame}</div>
-          <div style="display:flex; gap: 4px; margin-top: 6px;">
-            <button class="save-btn" data-slot="${slot}" style="flex:1; font-size:9px; padding:4px; background:#4caf50; color:white; border:none; border-radius:3px; cursor:pointer;">Carregar</button>
-            <button class="del-btn" data-slot="${slot}" style="flex:1; font-size:9px; padding:4px; background:#f44336; color:white; border:none; border-radius:3px; cursor:pointer;">Excluir</button>
-          </div>
+        const date = new Date(info.timestamp).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        const size = info.size ? ` • ${(info.size / 1024).toFixed(0)} KB` : '';
+        detail = `
+          <div style="font-size: 10px; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${info.romName || '?'}</div>
+          <div style="font-size: 9px; color: #666; margin-top: 2px;">${date}${size}</div>
         `;
       } else {
-        el.innerHTML = `
-          <div style="font-size: 12px; font-weight: bold; color: #0078d7; margin-bottom: 4px;">Slot ${slot}</div>
-          <div style="font-size: 10px; color: #999;">Vazio</div>
-          <div style="margin-top: 6px;">
-            <button class="save-btn" data-slot="${slot}" style="font-size:9px; padding:4px 8px; background:#2196f3; color:white; border:none; border-radius:3px; cursor:pointer;">Salvar</button>
-          </div>
-        `;
+        detail = `<div style="font-size: 10px; color: #999;">Vazio</div>`;
       }
 
+      let buttons = '';
+      if (gameRunning) {
+        buttons = `
+          <button data-act="save" data-slot="${slot}" style="${btnStyle('#2196f3')}">Salvar</button>
+          <button data-act="load" data-slot="${slot}" style="${btnStyle('#4caf50')}">Carregar</button>
+          ${info ? `<button data-act="del" data-slot="${slot}" style="${btnStyle('#f44336')}">Excluir</button>` : ''}
+        `;
+      } else if (info) {
+        buttons = `
+          <button data-act="load" data-slot="${slot}" style="${btnStyle('#4caf50')}">Carregar</button>
+          <button data-act="del" data-slot="${slot}" style="${btnStyle('#f44336')}">Excluir</button>
+        `;
+      } else {
+        buttons = `<button data-act="save" data-slot="${slot}" style="${btnStyle('#9e9e9e')}; opacity:0.5">Salvar</button>`;
+      }
+
+      el.innerHTML = `
+        <div style="font-size: 12px; font-weight: bold; color: #0078d7; margin-bottom: 4px;">Slot ${slot}</div>
+        ${detail}
+        <div style="display:flex; gap: 4px; margin-top: 6px;">${buttons}</div>
+      `;
+
       $icons.appendChild(el);
+    }
+
+    if (!gameRunning) {
+      const hint = document.createElement('div');
+      hint.style.cssText = 'grid-column: 1 / -1; text-align:center; font-size:10px; color:#888; padding:4px;';
+      hint.textContent = 'Carregue um jogo para salvar estados';
+      $icons.appendChild(hint);
     }
 
     // Botão voltar
@@ -338,39 +388,33 @@ const Menu = (() => {
     });
     $icons.appendChild(back);
 
-    // Event listeners para os botões
-    setTimeout(() => {
-      document.querySelectorAll('.save-btn').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          const slot = parseInt(btn.dataset.slot);
-          if (Core.loadState(slot)) {
-            // Sai do menu e volta ao jogo
-            $systemMenu.classList.add('hidden');
-          }
-        });
+    // Event listeners
+    $icons.querySelectorAll('[data-act="save"]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        const ok = await Core.saveState(parseInt(btn.dataset.slot));
+        btn.disabled = false;
+        if (ok) Menu.showSaveStateMenu();
       });
-      document.querySelectorAll('.del-btn').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          const slot = parseInt(btn.dataset.slot);
+    });
+    $icons.querySelectorAll('[data-act="load"]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        const ok = await Core.loadState(parseInt(btn.dataset.slot));
+        btn.disabled = false;
+        if (ok) Core.resumeFromMenu(); // fecha o menu e retoma o jogo
+      });
+    });
+    $icons.querySelectorAll('[data-act="del"]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const slot = parseInt(btn.dataset.slot);
+        if (wasmActive) {
+          try { await WasmIntegration.deleteState(slot); } catch {}
+        } else {
           Core.clearState(slot);
-          Menu.showSaveStateMenu(); // recarrega
-        });
+        }
+        Menu.showSaveStateMenu();
       });
-    }, 50);
-  };
-
-  // Integração com o sistema: salvar estado quando pressionar S no teclado/gamepad
-  Menu.initSaveStateHotkeys = function () {
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 's' || e.key === 'S') {
-        // Salvar no slot 1 por padrão
-        Core.saveState(1);
-      }
-      if (e.key === 'l' || e.key === 'L') {
-        // Carregar do slot 1 por padrão (mas não se for a tecla de mapeamento do gamepad L)
-        // Isso pode conflitar com o gamepad, então usamos apenas como atalho quando não está jogando ativamente
-        if (!state.running) return;
-      }
     });
   };
 
@@ -558,7 +602,7 @@ const Menu = (() => {
         btn.addEventListener('click', (e) => {
           const name = btn.dataset.name;
           Core.loadRomFromName(name);
-          $systemMenu.classList.add('hidden');
+          document.getElementById('system-menu').classList.add('hidden');
         });
       });
     }, 50);
@@ -761,7 +805,7 @@ const Menu = (() => {
 
         el.addEventListener('click', () => {
           Core.loadRomFromName(file.name);
-          $systemMenu.classList.add('hidden');
+          document.getElementById('system-menu').classList.add('hidden');
         });
 
         $icons.appendChild(el);
@@ -805,18 +849,18 @@ const Menu = (() => {
       </div>
     `;
 
-    const currentMode = EmulatorCore.getMode();
+    const forceDemo = localStorage.getItem('nds_force_demo') === '1';
     const modeNames = { demo: 'Demo (Telas de Teste)', wasm: 'WASM (melonDS/mGBA)', jni: 'JNI (Nativo)' };
 
     // Lista de núcleos disponíveis
     const cores = [
-      { id: 'demo', name: 'Demo (Telas de Teste)', emoji: '🎮', desc: 'Modo de demonstração sem emulação real' },
-      { id: 'wasm', name: 'WASM melonDS/mGBA', emoji: '⚡', desc: 'Emulação real via WebAssembly (arquivos .wasm necessários)' },
+      { id: 'wasm', name: 'WASM melonDS/mGBA', emoji: '⚡', desc: 'Emulação real via WebAssembly — INCLUÍDA e ativa por padrão', active: true },
+      { id: 'demo', name: 'Demo (Telas de Teste)', emoji: '🎮', desc: 'Fallback automático se o núcleo real falhar' },
       { id: 'jni',  name: 'JNI Nativo (Android)', emoji: '📱', desc: 'Emulação nativa via Android NDK (em desenvolvimento)' }
     ];
 
     cores.forEach((core) => {
-      const isActive = core.id === currentMode;
+      const isActive = (core.id === 'wasm' && !forceDemo) || (core.id === 'demo' && forceDemo);
       const emoji = isActive ? '✅' : core.emoji;
       const bgColor = isActive ? '#e8f5e9' : '#fff';
 
@@ -847,19 +891,15 @@ const Menu = (() => {
 
       el.addEventListener('click', () => {
         if (core.id === 'wasm') {
-          EmulatorCore.checkWasmSupport().then((supported) => {
-            if (!supported) {
-              alert('Seu navegador/Android WebView não suporta WebAssembly.\nAtualize o Android ou use o modo Demo.');
-              return;
-            }
-            alert('Para usar o núcleo WASM, você precisa:\n1. Compilar melonDS/mGBA para .wasm\n2. Colocar em assets/wasm/\n3. Reiniciar o app');
-          });
+          localStorage.setItem('nds_force_demo', '0');
+          Core.toast('Núcleo WASM (melonDS/mGBA) ativado — usado ao carregar ROMs.');
+          Menu.showCoreMenu();
         } else if (core.id === 'jni') {
-          alert('O núcleo JNI nativo requer compilação Android NDK.\nEste recurso estará disponível em uma versão futura.');
-        } else {
-          EmulatorCore.setMode(core.id);
-          Core.updateMenuStatus(`Núcleo alterado para: ${core.name}`);
-          Menu.showCoreMenu(); // recarrega para mostrar o ativo
+          Core.toast('O núcleo JNI nativo requer Android NDK (futuro).');
+        } else if (core.id === 'demo') {
+          localStorage.setItem('nds_force_demo', '1');
+          Core.toast('Modo demo forçado (telas de teste). ROMs não serão emuladas.');
+          Menu.showCoreMenu();
         }
       });
 
@@ -869,11 +909,11 @@ const Menu = (() => {
     // Informações sobre WASM
     $icons.innerHTML += `
       <div style="grid-column: 1 / -1; padding: 12px; font-size: 10px; color: #666; background: #f5f5f5; border-top: 1px solid #ddd;">
-        <b>Para usar WASM no futuro:</b><br>
-        1. Compile melonDS/mGBA para WebAssembly<br>
-        2. Coloque .wasm em: assets/wasm/<br>
-        3. Coloque BIOS em: assets/bios/<br>
-        4. Reinicie o app e selecione WASM aqui
+        <b>Núcleos embutidos:</b><br>
+        • NDS: melonDS DS v1.4.0 (WASM + pthreads, sem BIOS — FreeBIOS)<br>
+        • GBA/GBC/GB: mGBA (WASM, BIOS opcional)<br>
+        • Saves: NDS em IndexedDB, mGBA em OPFS — persistem entre sessões<br>
+        • Para recompilar os .wasm: <b>scripts/build-all-wasm.sh</b>
       </div>
     `;
 

@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.webkit.ValueCallback
+import android.webkit.JsResult
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -39,8 +40,7 @@ class MainActivity : AppCompatActivity() {
     // Configuração do repositório para update checker
     private val GITHUB_OWNER = "angelsivafenix-ai"
     private val GITHUB_REPO = "nd-emulator"
-    private val CURRENT_VERSION_CODE = 3
-    private val CURRENT_VERSION_NAME = "3.0.0"
+    private val CURRENT_VERSION_NAME = "3.1.0"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,6 +83,31 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 this@MainActivity.filePathCallback = filePathCallback
                 openFilePicker()
+                return true
+            }
+
+            // Sem estes handlers, alert()/confirm() do JS somem silenciosamente
+            override fun onJsAlert(
+                view: WebView?, url: String?, message: String?, result: JsResult?
+            ): Boolean {
+                result?.confirm()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Aviso")
+                    .setMessage(message)
+                    .setPositiveButton("OK", null)
+                    .show()
+                return true
+            }
+
+            override fun onJsConfirm(
+                view: WebView?, url: String?, message: String?, result: JsResult?
+            ): Boolean {
+                AlertDialog.Builder(this@MainActivity)
+                    .setMessage(message)
+                    .setPositiveButton("OK") { _, _ -> result?.confirm() }
+                    .setNegativeButton("Cancelar") { _, _ -> result?.cancel() }
+                    .setOnCancelListener { result?.cancel() }
+                    .show()
                 return true
             }
         }
@@ -130,19 +155,16 @@ class MainActivity : AppCompatActivity() {
             if (result == null) return@launch
 
             try {
-                val tagName = extractJsonValue(result, "tag_name")
-                val htmlUrl = extractJsonValue(result, "html_url")
-                val body = extractJsonValue(result, "body")
+                val json = org.json.JSONObject(result)
+                val tagName = if (json.has("tag_name")) json.getString("tag_name") else null
+                val htmlUrl = if (json.has("html_url")) json.getString("html_url") else null
+                val body = if (json.has("body")) json.optString("body", "") else ""
 
                 if (tagName != null) {
-                    val versionStr = tagName.replace("v", "").trim()
-                    val remoteVersionCode = try {
-                        versionStr.split(".").first().toInt()
-                    } catch (e: NumberFormatException) {
-                        CURRENT_VERSION_CODE
-                    }
-
-                    if (remoteVersionCode > CURRENT_VERSION_CODE) {
+                    // Compara semver completo (major.minor.patch), não só o major
+                    val remote = parseVersion(tagName)
+                    val current = parseVersion(CURRENT_VERSION_NAME)
+                    if (isNewer(remote, current)) {
                         showUpdateDialog(tagName, body ?: "", htmlUrl ?: "")
                     }
                 }
@@ -152,10 +174,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun extractJsonValue(json: String, key: String): String? {
-        val pattern = "\"$key\"\\s*:\\s*\"([^\"]+)\"".toRegex()
-        val match = pattern.find(json)
-        return match?.groupValues?.get(1)
+    /** "v3.1.0" / "3.1" / "v3" -> [3, 1, 0] (preenche com zeros). */
+    private fun parseVersion(s: String): IntArray {
+        val cleaned = s.trim().removePrefix("v").removePrefix("V")
+        val nums = cleaned.split(".").map { part ->
+            part.takeWhile { it.isDigit() }.toIntOrNull() ?: 0
+        }
+        return IntArray(3) { i -> nums.getOrElse(i) { 0 } }
+    }
+
+    private fun isNewer(remote: IntArray, current: IntArray): Boolean {
+        for (i in 0 until 3) {
+            if (remote[i] != current[i]) return remote[i] > current[i]
+        }
+        return false
     }
 
     private fun showUpdateDialog(version: String, changelog: String, url: String) {
@@ -293,21 +325,20 @@ class MainActivity : AppCompatActivity() {
      * WebView para ele. Retorna false se não conseguiu subir (fallback file://).
      */
     private fun startAssetServer(): Boolean {
-        return try {
-            val server = AssetServer(assets)
-            server.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
-            val port = server.localPort()
-            if (port <= 0) {
-                server.stop()
-                return false
+        // Porta fixa mantém o origin estável (IndexedDB/OPFS dos saves).
+        // Se estiver ocupada, tenta as alternatives.
+        for (port in AssetServer.FALLBACK_PORTS) {
+            try {
+                val server = AssetServer(assets, port = port)
+                server.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
+                assetServer = server
+                webView.loadUrl("http://127.0.0.1:$port/index.html")
+                return true
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
-            assetServer = server
-            webView.loadUrl("http://127.0.0.1:$port/index.html")
-            true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
         }
+        return false
     }
 
     override fun onDestroy() {
