@@ -9,12 +9,14 @@
 
 import { VideoPlayer } from './lib/melonds/js/player.js';
 import MgbaSDK from './lib/mgba/mgba.sdk.js';
+import Snes9xSDK from './lib/snes9x/snes9x.sdk.js';
 
 const W = window.WasmIntegration = {};
 
 let ndsPlayer = null;      // VideoPlayer (melonDS)
 let gbaPlay = null;        // MgbaPlay (mGBA)
-let activeSystem = null;   // 'nds' | 'gba'
+let snesPlay = null;       // Snes9xPlay (Snes9x)
+let activeSystem = null;   // 'nds' | 'gba' | 'snes'
 let detachers = [];        // funções de limpeza de input/listeners
 
 /* ------------------------------------------------------------------ */
@@ -240,6 +242,67 @@ async function startNds(rom) {
 }
 
 /* ------------------------------------------------------------------ */
+/* SNES — Snes9x WASM                                                  */
+/* ------------------------------------------------------------------ */
+
+// Teclas do app -> KeyboardEvent.code do Snes9x (DEFAULT_KEYMAP dele:
+// A=KeyS, B=KeyX, X=KeyA, Y=KeyZ, L=KeyQ, R=KeyW, START=Enter, SELECT=ShiftRight)
+const SNES_KEYMAP = {
+  ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight',
+  z: 'KeyS',   // A
+  x: 'KeyX',   // B
+  a: 'KeyA',   // X
+  s: 'KeyZ',   // Y
+  l: 'KeyQ',   // L
+  r: 'KeyW',   // R
+  Enter: 'Enter',
+  Shift: 'ShiftRight',
+  GAMEPAD_DPAD_UP: 'ArrowUp', GAMEPAD_DPAD_DOWN: 'ArrowDown',
+  GAMEPAD_DPAD_LEFT: 'ArrowLeft', GAMEPAD_DPAD_RIGHT: 'ArrowRight',
+  GAMEPAD_A: 'KeyS', GAMEPAD_B: 'KeyX', GAMEPAD_X: 'KeyA', GAMEPAD_Y: 'KeyZ',
+  GAMEPAD_L: 'KeyQ', GAMEPAD_R: 'KeyW',
+  GAMEPAD_START: 'Enter', GAMEPAD_SELECT: 'ShiftRight',
+};
+
+async function startSnes(rom) {
+  const buffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
+
+  const mountPoint = document.getElementById('top-content');
+  if (!mountPoint) throw new Error('Tela superior não encontrada');
+  mountPoint.innerHTML = '';
+  const mountDiv = document.createElement('div');
+  mountDiv.style.cssText = 'width:100%;height:100%;display:flex;align-items:center;justify-content:center;';
+  mountPoint.appendChild(mountDiv);
+
+  drawScreenMessage('bottom', 'SNES:\no jogo roda na tela de cima');
+
+  const sdk = new Snes9xSDK();
+  snesPlay = await sdk
+    .options({ region: 'auto', aspect: '4:3', cropOverscan: true, gamepads: true, escMenu: false })
+    .assets({ rom: () => buffer })
+    .storage({ namespace: 'ndsemu' })
+    .mount(mountDiv)
+    .start();
+
+  // Teclas do app (touch + gamepad virtual da MainActivity) -> codes do Snes9x
+  const synth = (type, key) => {
+    const code = SNES_KEYMAP[key];
+    if (!code) return;
+    mountDiv.dispatchEvent(new KeyboardEvent(type, { code, key: '', bubbles: true }));
+  };
+  const onKeyDown = (e) => synth('keydown', e.key);
+  const onKeyUp = (e) => synth('keyup', e.key);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  detachers.push(() => {
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+  });
+
+  activeSystem = 'snes';
+}
+
+/* ------------------------------------------------------------------ */
 /* GBA / GBC / GB — mGBA WASM                                          */
 /* ------------------------------------------------------------------ */
 
@@ -379,16 +442,18 @@ async function stateListAll() {
 
 W.ready = true;
 
-W.canHandle = (type) => type === 'nds' || type === 'gba' || type === 'gbc' || type === 'gb';
+W.canHandle = (type) => type === 'nds' || type === 'gba' || type === 'gbc' || type === 'gb' || type === 'snes';
 
 W.pause = () => {
   try { if (ndsPlayer) ndsPlayer.pause(); } catch {}
   try { if (gbaPlay) gbaPlay.pause('menu'); } catch {}
+  try { if (snesPlay) snesPlay.pause('menu'); } catch {}
 };
 
 W.resume = () => {
   try { if (ndsPlayer) ndsPlayer.resume(); } catch {}
   try { if (gbaPlay) gbaPlay.resume('menu'); } catch {}
+  try { if (snesPlay) snesPlay.resume('menu'); } catch {}
 };
 
 /** Salva o estado no slot (1-4). Retorna true em sucesso. */
@@ -406,6 +471,10 @@ W.saveState = async (slot) => {
     await gbaPlay.states.save(slot - 1);
     return true;
   }
+  if (activeSystem === 'snes' && snesPlay) {
+    await snesPlay.states.save(slot - 1);
+    return true;
+  }
   return false;
 };
 
@@ -420,19 +489,24 @@ W.loadState = async (slot) => {
   if (activeSystem === 'gba' && gbaPlay) {
     return !!(await gbaPlay.states.load(slot - 1));
   }
+  if (activeSystem === 'snes' && snesPlay) {
+    return !!(await snesPlay.states.load(slot - 1));
+  }
   return false;
 };
 
 W.deleteState = async (slot) => {
   if (activeSystem === 'nds') { await stateDel(slot); return; }
   if (activeSystem === 'gba' && gbaPlay) { await gbaPlay.states.remove(slot - 1); }
+  if (activeSystem === 'snes' && snesPlay) { await snesPlay.states.remove(slot - 1); }
 };
 
 /** Lista os slots: [{ slot, romName, timestamp, size }] */
 W.listStates = async () => {
+  const play = (activeSystem === 'gba' && gbaPlay) || (activeSystem === 'snes' && snesPlay);
   if (activeSystem === 'nds') return stateListAll();
-  if (activeSystem === 'gba' && gbaPlay) {
-    return gbaPlay.states.list()
+  if (play) {
+    return play.states.list()
       .filter((s) => s.slot < 4)
       .map((s) => ({
         slot: s.slot + 1,
@@ -449,6 +523,8 @@ W.start = async (rom) => {
   currentRom = { name: rom.name, type: rom.type };
   if (rom.type === 'nds') {
     await startNds(rom);
+  } else if (rom.type === 'snes') {
+    await startSnes(rom);
   } else {
     await startGba(rom);
   }
@@ -461,6 +537,8 @@ W.stop = async () => {
   ndsPlayer = null;
   try { if (gbaPlay) await gbaPlay.destroy(); } catch {}
   gbaPlay = null;
+  try { if (snesPlay) await snesPlay.destroy(); } catch {}
+  snesPlay = null;
   activeSystem = null;
   clearScreenCanvas('top');
   clearScreenCanvas('bottom');
@@ -468,4 +546,4 @@ W.stop = async () => {
 
 W.isActive = () => activeSystem !== null;
 
-console.log('[WasmIntegration] núcleos reais carregados: melonDS (NDS) + mGBA (GBA/GBC/GB)');
+console.log('[WasmIntegration] núcleos reais carregados: melonDS (NDS) + mGBA (GBA/GBC/GB) + Snes9x (SNES)');

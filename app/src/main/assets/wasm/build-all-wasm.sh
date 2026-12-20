@@ -10,9 +10,10 @@
 #    - cmake, ninja, git, node/npm (SDK do mGBA)
 #
 #  Uso:
-#    ./build-all-wasm.sh            # compila os dois
+#    ./build-all-wasm.sh            # compila os três
 #    ./build-all-wasm.sh melonds    # só o núcleo NDS
 #    ./build-all-wasm.sh mgba       # só o núcleo GBA/GBC/GB
+#    ./build-all-wasm.sh snes9x     # só o núcleo SNES
 # =============================================================================
 set -euo pipefail
 
@@ -125,11 +126,42 @@ build_mgba() {
   ls -lh "$WWW_DIR/lib/mgba/mgba.wasm"
 }
 
+# =============================================================================
+#  Snes9x (SNES / Super Famicom) — port: https://github.com/wasm-gaming/snes9x-wasm
+# =============================================================================
+build_snes9x() {
+  echo ""
+  echo "=============================================="
+  echo "  Snes9x -> WASM + SDK"
+  echo "=============================================="
+  command -v node >/dev/null 2>&1 || { echo "ERRO: node não encontrado (necessário para o SDK)"; exit 1; }
+  local SRC="$WORK/snes9x-wasm"
+  if [ ! -d "$SRC/.git" ]; then
+    git clone https://github.com/wasm-gaming/snes9x-wasm.git "$SRC"
+  fi
+  cd "$SRC"
+
+  # 1) Núcleo WASM (clona o Snes9x pinado e compila com em++ + shim)
+  bash scripts/build-snes9x.sh
+
+  # 2) SDK TypeScript + runtime do contrato
+  npm install
+  make build-sdk
+
+  # 3) Instala no app
+  rm -rf "$WWW_DIR/lib/snes9x"
+  mkdir -p "$WWW_DIR/lib/snes9x"
+  cp -r dist/snes9x/. "$WWW_DIR/lib/snes9x/"
+  echo "✅ Snes9x instalado em assets/www/lib/snes9x/"
+  ls -lh "$WWW_DIR/lib/snes9x/snes9x.wasm"
+}
+
 case "$TARGET" in
   melonds) build_melonds ;;
   mgba)    build_mgba ;;
-  all)     build_melonds; build_mgba ;;
-  *) echo "Alvo desconhecido: $TARGET (use: melonds | mgba | all)"; exit 2 ;;
+  snes9x)  build_snes9x ;;
+  all)     build_melonds; build_mgba; build_snes9x ;;
+  *) echo "Alvo desconhecido: $TARGET (use: melonds | mgba | snes9x | all)"; exit 2 ;;
 esac
 
 echo ""

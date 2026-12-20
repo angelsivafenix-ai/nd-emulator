@@ -97,7 +97,8 @@ const Menu = (() => {
     Menu.currentRomList.forEach((rom) => {
       const ext = rom.name.split('.').pop().toLowerCase();
       const cover = `assets/covers/${rom.name.replace(/\.[^/.]+$/, '')}.png`;
-      const systemLabel = ext === 'nds' ? 'NDS' : ext === 'gba' ? 'GBA' : ext === 'gbc' || ext === 'gb' ? 'GB/GBC' : '???';
+      const systemLabel = ext === 'nds' ? 'NDS' : ext === 'gba' ? 'GBA' : ext === 'gbc' || ext === 'gb' ? 'GB/GBC' :
+        ext === 'sfc' || ext === 'smc' || ext === 'fig' || ext === 'swc' ? 'SNES' : '???';
       const isFav = Menu.favorites.includes(rom.name);
       const star = isFav ? '★' : '☆';
 
@@ -547,7 +548,7 @@ const Menu = (() => {
     } else {
       recents.forEach((rom) => {
         const date = new Date(rom.timestamp).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-        const systemLabel = rom.type === 'nds' ? 'NDS' : rom.type === 'gba' ? 'GBA' : rom.type === 'gbc' || rom.type === 'gb' ? 'GB/GBC' : '???';
+        const systemLabel = rom.type === 'nds' ? 'NDS' : rom.type === 'gba' ? 'GBA' : rom.type === 'snes' ? 'SNES' : rom.type === 'gbc' || rom.type === 'gb' ? 'GB/GBC' : '???';
 
         const el = document.createElement('div');
         el.className = 'menu-icon recent-item';
@@ -782,8 +783,8 @@ const Menu = (() => {
     } else {
       allRoms.forEach((file) => {
         const ext = file.name.split('.').pop().toLowerCase();
-        const systemLabel = ext === 'nds' ? 'NDS' : ext === 'gba' ? 'GBA' : ext === 'gbc' || ext === 'gb' ? 'GB/GBC' : '???';
-        const emoji = ext === 'nds' ? '🎮' : ext === 'gba' ? '🕹️' : ext === 'gbc' || ext === 'gb' ? '📱' : '📄';
+        const systemLabel = ext === 'nds' ? 'NDS' : ext === 'gba' ? 'GBA' : ext === 'sfc' || ext === 'smc' || ext === 'fig' || ext === 'swc' ? 'SNES' : ext === 'gbc' || ext === 'gb' ? 'GB/GBC' : '???';
+        const emoji = ext === 'nds' ? '🎮' : ext === 'gba' ? '🕹️' : ext === 'sfc' || ext === 'smc' || ext === 'fig' || ext === 'swc' ? '🆓' : ext === 'gbc' || ext === 'gb' ? '📱' : '📄';
 
         const el = document.createElement('div');
         el.className = 'menu-icon file-item';

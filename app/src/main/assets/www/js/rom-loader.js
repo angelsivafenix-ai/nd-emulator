@@ -48,13 +48,14 @@ const RomLoader = (() => {
         zip.forEach((relativePath, zipEntry) => {
           if (zipEntry.dir) return;
           const ext = relativePath.split('.').pop().toLowerCase();
-          if (ext === 'nds' || ext === 'gba' || ext === 'gbc' || ext === 'gb') {
+          if (ext === 'nds' || ext === 'gba' || ext === 'gbc' || ext === 'gb' ||
+              ext === 'sfc' || ext === 'smc' || ext === 'fig' || ext === 'swc') {
             romFiles.push({ name: relativePath, entry: zipEntry });
           }
         });
 
         if (romFiles.length === 0) {
-          reject(new Error('Nenhuma ROM (.nds, .gba, .gbc, .gb) encontrada no ZIP'));
+          reject(new Error('Nenhuma ROM (.nds, .gba, .gbc, .gb, .sfc, .smc) encontrada no ZIP'));
           return;
         }
 
@@ -103,6 +104,18 @@ const RomLoader = (() => {
     const ext = name.split('.').pop().toLowerCase();
     let type = null;
     let info = { name, size: buffer.size, region: '???', title: 'Desconhecido', code: '----' };
+
+    // --- Super Nintendo (SNES) ---
+    // Detectado PRIMEIRO pelas extensões (o sniff por magic bytes do NDS
+    // capturaria qualquer arquivo > 0x150 bytes, incluindo .smc/.sfc)
+    if (ext === 'sfc' || ext === 'smc' || ext === 'fig' || ext === 'swc') {
+      type = 'snes';
+      info.title = name.replace(/\.[^/.]+$/, '');
+      info.code = '----';
+      info.region = '???';
+      info.type = 'snes';
+      return { name, buffer, type, info };
+    }
 
     // --- Nintendo DS ---
     // Magic bytes "SCDS" ou "SCCL" no offset 0x00 de alguns headers;
@@ -159,7 +172,7 @@ const RomLoader = (() => {
     else if (ext === 'gbc' || ext === 'gb') type = 'gbc';
 
     if (!type) {
-      throw new Error('Tipo de ROM não reconhecido. Use .nds, .gba, .gbc ou .gb');
+      throw new Error('Tipo de ROM não reconhecido. Use .nds, .gba, .gbc, .gb, .sfc ou .smc');
     }
 
     info.type = type;

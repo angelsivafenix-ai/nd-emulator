@@ -25,6 +25,9 @@ Os núcleos reais **já vêm embutidos** no app (compilados para WebAssembly):
 |---------|--------|------|
 | Nintendo DS | melonDS DS v1.4.0 (`lib/melonds/`) | **Não precisa** (FreeBIOS embutido) |
 | GBA / GBC / GB | mGBA (`lib/mgba/`) | Opcional (substituto de alta precisão) |
+| SNES / Super Famicom | Snes9x (`lib/snes9x/`) | **Não precisa** (chips de realce embutidos: Super FX, SA-1, DSP, MSU-1...) |
+
+ROMs SNES: `.smc`, `.sfc`, `.fig`, `.swc` (headers de copier de 512 bytes são ignorados automaticamente).
 
 O app é servido por um **servidor HTTP local** (127.0.0.1, porta fixa 8765) com
 headers COOP/COEP — necessário para SharedArrayBuffer (pthreads do melonDS),
