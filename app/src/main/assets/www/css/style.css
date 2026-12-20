@@ -30,20 +30,22 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* ===== Console ===== */
+/* ===== Console (layout horizontal/landscape) ===== */
 .nds-console {
   position: relative;
   width: 100%;
-  max-width: 480px;
+  max-width: none;
   height: 100vh;
-  max-height: 720px;
+  max-height: none;
   margin: 0 auto;
   background: var(--ds-white);
-  border: 12px solid var(--ds-white);
-  border-radius: 18px;
+  border: 6px solid var(--ds-white);
+  border-radius: 12px;
   box-shadow: 0 0 40px rgba(0,0,0,0.6);
   display: flex;
-  flex-direction: column;
+  flex-direction: row; /* telas lado a lado no landscape */
+  gap: 2px;
+  padding: 2px;
 }
 
 .screen {
@@ -67,13 +69,16 @@ html, body {
 }
 
 .screen-content {
-  width: 256px;
-  height: 192px;
+  width: 100%;
+  height: 100%;
   position: absolute;
-  top: 50%; left: 50%;
-  transform: translate(-50%, -50%);
+  inset: 0;
   background: #000;
   image-rendering: pixelated;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
 }
 
 /* Tela superior */
@@ -114,14 +119,9 @@ html, body {
 
 /* ===== Controles ilustrados ===== */
 .controls-illustration {
-  height: 140px;
-  background: #e8e8e8;
-  border-top: 3px solid #ccc;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  padding: 10px;
+  display: none; /* ilustração decorativa: escondida no layout horizontal */
+  height: 0;
+  overflow: hidden;
 }
 .d-pad {
   display: grid;
@@ -212,7 +212,7 @@ html, body {
   grid-template-columns: repeat(4, 1fr);
   gap: 14px;
   width: 100%;
-  max-width: 320px;
+  max-width: 460px;
   justify-items: center;
 }
 .menu-icon {
@@ -385,7 +385,7 @@ html, body {
   border: 1px dashed #e0c000;
 }
 
-/* ===== Controles Touch ===== */
+/* ===== Controles Touch (layout de gamepad, horizontal) ===== */
 .touch-controls {
   position: absolute;
   inset: 0;
@@ -394,18 +394,48 @@ html, body {
   display: none;
 }
 .touch-controls.hidden { display: none !important; }
-.touch-controls:not(.hidden) { display: block; }
-.touch-layer {
-  position: absolute;
-  inset: 0;
+.touch-controls:not(.hidden) {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 10px 14px;
+  gap: 8px;
+}
+/* D-pad: cruz 3x3 no canto esquerdo */
+.touch-dpad {
   display: grid;
-  grid-template-columns: 1fr 2fr 1fr;
-  grid-template-rows: 1fr 1fr;
-  gap: 0;
+  grid-template-columns: repeat(3, 52px);
+  grid-template-rows: repeat(3, 52px);
+  gap: 4px;
   pointer-events: auto;
 }
-.touch-dpad { grid-column: 1; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; }
-.touch-actions { grid-column: 3; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; }
+.touch-dpad .touch-btn[data-key="ArrowUp"]    { grid-area: 1 / 2; }
+.touch-dpad .touch-btn[data-key="ArrowLeft"]  { grid-area: 2 / 1; }
+.touch-dpad .touch-btn[data-key="ArrowRight"] { grid-area: 2 / 3; }
+.touch-dpad .touch-btn[data-key="ArrowDown"]  { grid-area: 3 / 2; }
+/* Grupo central: L/R + SELECT/START + PAUSE (pílulas, meio embaixo) */
+.touch-center {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  pointer-events: auto;
+  padding-bottom: 6px;
+}
+.touch-center .touch-btn[data-key="Escape"] { grid-column: 1 / -1; justify-self: center; }
+/* Botões de ação: losango 3x3 no canto direito (Y em cima, A embaixo) */
+.touch-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 52px);
+  grid-template-rows: repeat(3, 52px);
+  gap: 4px;
+  pointer-events: auto;
+}
+.touch-actions .touch-btn[data-key="s"] { grid-area: 1 / 2; } /* Y */
+.touch-actions .touch-btn[data-key="a"] { grid-area: 2 / 1; } /* X */
+.touch-actions .touch-btn[data-key="x"] { grid-area: 2 / 3; } /* B */
+.touch-actions .touch-btn[data-key="z"] { grid-area: 3 / 2; } /* A */
 .touch-btn {
   width: 64px;
   height: 64px;
@@ -423,8 +453,16 @@ html, body {
   -webkit-user-select: none;
 }
 .touch-btn:active { background: rgba(255,255,255,0.35); border-color: var(--ds-blue); }
-.touch-btn.dpad { border-radius: 12px; width: 56px; height: 56px; font-size: 24px; }
-.touch-btn.shoulder { width: 70px; height: 40px; border-radius: 20px; font-size: 16px; margin-top: 10px; }
+.touch-btn.dpad { border-radius: 12px; width: 52px; height: 52px; font-size: 22px; }
+.touch-btn.action { width: 52px; height: 52px; font-size: 20px; }
+.touch-btn.pill {
+  width: auto;
+  min-width: 64px;
+  height: 30px;
+  border-radius: 15px;
+  font-size: 11px;
+  padding: 0 12px;
+}
 
 /* ===== Splash Screen ===== */
 .splash-screen {

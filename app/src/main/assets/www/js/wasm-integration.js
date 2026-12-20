@@ -33,7 +33,7 @@ function ensureScreenCanvas(side) {
     holder.innerHTML = '';
     canvas = document.createElement('canvas');
     canvas.className = 'emu-screen';
-    canvas.style.cssText = 'width:100%;height:100%;display:block;background:#000;image-rendering:pixelated;';
+    canvas.style.cssText = 'width:100%;height:100%;display:block;background:#000;image-rendering:pixelated;object-fit:contain;';
     holder.appendChild(canvas);
   }
   if (canvas.width !== 256) canvas.width = 256;
@@ -65,6 +65,13 @@ function unmountStage(side) {
   holder.querySelectorAll('.wasm-stage').forEach((el) => el.remove());
   const canvas = ensureScreenCanvas(side);
   if (canvas) canvas.style.display = 'block';
+}
+
+// GBA/SNES usam uma tela só: no landscape a tela de baixo some e o jogo
+// ocupa a largura toda
+function setBottomScreenVisible(visible) {
+  const el = document.getElementById('bottom-screen');
+  if (el) el.style.display = visible ? '' : 'none';
 }
 
 function clearScreenCanvas(side) {
@@ -294,8 +301,7 @@ async function startSnes(rom) {
   // O SDK monta o próprio canvas dentro do palco overlay
   const mountDiv = mountStage('top');
   if (!mountDiv) throw new Error('Tela superior não encontrada');
-
-  drawScreenMessage('bottom', 'SNES:\no jogo roda na tela de cima');
+  setBottomScreenVisible(false);
 
   const sdk = new Snes9xSDK();
   snesPlay = await sdk
@@ -349,8 +355,7 @@ async function startGba(rom) {
   // O SDK monta o próprio canvas dentro do palco overlay
   const mountDiv = mountStage('top');
   if (!mountDiv) throw new Error('Tela superior não encontrada');
-
-  drawScreenMessage('bottom', 'GBA/GBC:\no jogo roda na tela de cima');
+  setBottomScreenVisible(false);
 
   const sdk = new MgbaSDK();
   gbaPlay = await sdk
@@ -559,6 +564,7 @@ W.stop = async () => {
   // Remove os palcos dos SDKs e devolve as telas ao core.js (canvas + welcome)
   unmountStage('top');
   unmountStage('bottom');
+  setBottomScreenVisible(true);
   clearScreenCanvas('top');
   clearScreenCanvas('bottom');
 };

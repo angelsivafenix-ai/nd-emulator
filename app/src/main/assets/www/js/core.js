@@ -40,7 +40,7 @@ const Core = {};
       holder.innerHTML = '';
       canvas = document.createElement('canvas');
       canvas.className = 'emu-screen';
-      canvas.style.cssText = 'width:100%;height:100%;display:block;background:#000;image-rendering:pixelated;';
+      canvas.style.cssText = 'width:100%;height:100%;display:block;background:#000;image-rendering:pixelated;object-fit:contain;';
       holder.appendChild(canvas);
     }
     canvas.width = 256;
