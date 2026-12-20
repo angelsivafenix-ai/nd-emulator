@@ -11,13 +11,21 @@ name: Build e Release do APK
 
 on:
   release:
-    types: [created]
+    # 'created': release publicada direto (sem assets no create)
+    # 'released': rascunho publicado — é o que dispara quando o gh/CLI
+    #   cria a release com assets (draft -> upload -> publish)
+    types: [created, released]
   workflow_dispatch:
     inputs:
       tag:
         description: 'Tag da release (ex: v3.2.0)'
         required: true
         type: string
+
+# Se created+released dispararem juntos, só um build roda por tag
+concurrency:
+  group: release-build-${{ github.event.release.tag_name || inputs.tag || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
