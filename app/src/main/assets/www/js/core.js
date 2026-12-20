@@ -630,6 +630,23 @@ const Core = {};
     return Core.cheats.filter((c) => c.enabled);
   };
 
+  // Repassa os cheats ativos ao núcleo real (melonDS Action Replay).
+  // GBA/SNES ainda não têm API de cheats nos SDKs — avisa via toast.
+  Core.syncCheats = async function () {
+    if (!window.WasmIntegration || !window.WasmIntegration.isActive()) return;
+    if (!window.WasmIntegration.cheatsSupported || !window.WasmIntegration.cheatsSupported()) {
+      Core.toast('Cheats reais: apenas NDS (melonDS) por enquanto');
+      return;
+    }
+    try {
+      await window.WasmIntegration.syncCheats(Core.getCheats());
+      Core.toast('Cheats aplicados ao jogo');
+    } catch (e) {
+      console.error('syncCheats:', e);
+      Core.toast('Erro nos cheats: ' + (e.message || e));
+    }
+  };
+
   // ===== Histórico de ROMs recentes =====
   Core.recentRoms = [];
   const MAX_RECENT = 5;

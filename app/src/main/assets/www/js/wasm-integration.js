@@ -270,6 +270,17 @@ async function startNds(rom) {
   ndsPlayer.start();
   ndsPlayer.unlockAudio();
   activeSystem = 'nds';
+
+  // Reaplica cheats ativos do app (não derruba o jogo se um código falhar)
+  try {
+    const cheats = (window.Core && window.Core.getCheats) ? window.Core.getCheats() : [];
+    if (cheats.some((c) => c.enabled)) {
+      await W.syncCheats(cheats);
+      console.log('[WasmIntegration] cheats ativos reaplicados');
+    }
+  } catch (e) {
+    console.warn('[WasmIntegration] falha ao reaplicar cheats:', e.message);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -520,6 +531,34 @@ W.deleteState = async (slot) => {
   if (activeSystem === 'nds') { await stateDel(slot); return; }
   if (activeSystem === 'gba' && gbaPlay) { await gbaPlay.states.remove(slot - 1); }
   if (activeSystem === 'snes' && snesPlay) { await snesPlay.states.remove(slot - 1); }
+};
+
+/* ------------------------------------------------------------------ */
+/* Cheats (Action Replay) — só melonDS expõe API no contrato atual    */
+/* ------------------------------------------------------------------ */
+
+W.cheatsSupported = () => activeSystem === 'nds';
+
+/**
+ * Sincroniza a lista de cheats do app com o núcleo: limpa os do core e
+ * aplica os ativos (id de slot = índice; o id interno do app não alcança
+ * o uint32 que o core exige). Códigos inválidos viram erro agregado.
+ */
+W.syncCheats = async (cheats) => {
+  if (activeSystem !== 'nds' || !ndsPlayer) return;
+  await ndsPlayer.clearCheats();
+  const failures = [];
+  let slot = 0;
+  for (const c of cheats || []) {
+    if (!c || !c.enabled || !c.code) continue;
+    try {
+      await ndsPlayer.setCheat(slot, true, c.code);
+      slot++;
+    } catch (e) {
+      failures.push(`${c.name}: ${(e && e.message) || e}`);
+    }
+  }
+  if (failures.length) throw new Error(failures.join(' | '));
 };
 
 /** Lista os slots: [{ slot, romName, timestamp, size }] */

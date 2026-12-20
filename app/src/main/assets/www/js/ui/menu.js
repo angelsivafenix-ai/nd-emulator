@@ -451,8 +451,11 @@ const Menu = {};
 
     // Título
     $icons.innerHTML = `
-      <div style="grid-column: 1 / -1; text-align:center; padding: 16px; font-size: 14px; font-weight: bold; color: #333;">
-        Cheats / Codigos
+      <div style="grid-column: 1 / -1; text-align:center; padding: 10px 16px 4px; font-size: 14px; font-weight: bold; color: #333;">
+        🎯 Cheats / Códigos
+      </div>
+      <div style="grid-column: 1 / -1; text-align:center; font-size:9px; color:#666; padding:0 12px 8px;">
+        Cheats reais (Action Replay) valem para <b>NDS</b> (melonDS). GBA/SNES: ainda não suportados.
       </div>
     `;
 
@@ -523,6 +526,7 @@ const Menu = {};
         btn.addEventListener('click', (e) => {
           const id = parseInt(btn.dataset.id);
           const enabled = Core.toggleCheat(id);
+          Core.syncCheats(); // aplica ao núcleo real (NDS)
           Menu.showCheatMenu(); // recarrega
         });
       });
@@ -530,23 +534,57 @@ const Menu = {};
         btn.addEventListener('click', (e) => {
           const id = parseInt(btn.dataset.id);
           Core.removeCheat(id);
+          Core.syncCheats();
           Menu.showCheatMenu(); // recarrega
         });
       });
     }, 50);
   };
 
+  // Formulário HTML de novo cheat (prompt() nativo não funciona no WebView
+  // sem onJsPrompt — e o fluxo de 4 prompts sequenciais era péssimo anyway)
   Menu.addCheatDialog = function () {
-    const name = prompt('Nome do cheat (ex: Vida Infinita):');
-    if (!name) return;
-    const code = prompt('Codigo do cheat (ex: 12345678):');
-    if (!code) return;
-    const desc = prompt('Descricao (opcional):');
-    const type = prompt('Tipo (Action Replay, GameShark, Codebreaker):', 'Action Replay');
+    Menu.showCheatForm();
+  };
 
-    Core.addCheat(name, code, desc, type || 'Action Replay');
-    Core.updateMenuStatus(`Cheat "${name}" adicionado`);
-    Menu.showCheatMenu();
+  Menu.showCheatForm = function () {
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:400;display:flex;align-items:center;justify-content:center;';
+    overlay.innerHTML = `
+      <div style="background:#e0e0e0;color:#222;padding:16px;border-radius:8px;width:min(440px,92%);font-family:'Courier New',monospace;max-height:88vh;overflow-y:auto;">
+        <h3 style="margin:0 0 12px;color:#d00;font-size:15px;">➕ Novo Cheat</h3>
+        <label style="display:block;font-size:11px;margin-bottom:2px;">Nome</label>
+        <input id="cheat-f-name" type="text" placeholder="Vida Infinita" autocomplete="off"
+          style="width:100%;box-sizing:border-box;padding:7px;margin-bottom:10px;font-family:inherit;border:1px solid #999;border-radius:4px;">
+        <label style="display:block;font-size:11px;margin-bottom:2px;">Código Action Replay</label>
+        <div style="font-size:9px;color:#666;margin-bottom:2px;">Palavras hex de 8 dígitos (quantidade par), ex: 02000100 12345678</div>
+        <textarea id="cheat-f-code" rows="3" placeholder="02000100 12345678" autocomplete="off"
+          style="width:100%;box-sizing:border-box;padding:7px;margin-bottom:10px;font-family:inherit;border:1px solid #999;border-radius:4px;"></textarea>
+        <label style="display:block;font-size:11px;margin-bottom:2px;">Descrição (opcional)</label>
+        <input id="cheat-f-desc" type="text" autocomplete="off"
+          style="width:100%;box-sizing:border-box;padding:7px;margin-bottom:12px;font-family:inherit;border:1px solid #999;border-radius:4px;">
+        <div style="display:flex;gap:8px;">
+          <button id="cheat-f-save" style="flex:1;padding:9px;background:#4caf50;color:#fff;border:none;border-radius:4px;font-family:inherit;font-weight:bold;cursor:pointer;">Adicionar</button>
+          <button id="cheat-f-cancel" style="flex:1;padding:9px;background:#9e9e9e;color:#fff;border:none;border-radius:4px;font-family:inherit;cursor:pointer;">Cancelar</button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+
+    const close = () => overlay.remove();
+    overlay.querySelector('#cheat-f-cancel').addEventListener('click', close);
+    overlay.querySelector('#cheat-f-save').addEventListener('click', () => {
+      const name = overlay.querySelector('#cheat-f-name').value.trim();
+      const code = overlay.querySelector('#cheat-f-code').value.trim();
+      const desc = overlay.querySelector('#cheat-f-desc').value.trim();
+      if (!name || !code) {
+        Core.toast('Preencha o nome e o código do cheat');
+        return;
+      }
+      Core.addCheat(name, code, desc, 'Action Replay');
+      Core.toast(`Cheat "${name}" adicionado — ative no menu`);
+      close();
+      Menu.showCheatMenu();
+    });
   };
 
   // ===== Jogos Recentes Menu =====
