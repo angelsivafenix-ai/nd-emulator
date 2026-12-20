@@ -48,7 +48,7 @@ class MainActivity : AppCompatActivity() {
     // Configuração do repositório para update checker
     private val GITHUB_OWNER = "angelsivafenix-ai"
     private val GITHUB_REPO = "nd-emulator"
-    private val CURRENT_VERSION_NAME = "3.4.0"
+    private val CURRENT_VERSION_NAME = "3.5.0"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -455,8 +455,10 @@ class MainActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_BUTTON_B -> "GAMEPAD_B"
             KeyEvent.KEYCODE_BUTTON_X -> "GAMEPAD_X"
             KeyEvent.KEYCODE_BUTTON_Y -> "GAMEPAD_Y"
-            KeyEvent.KEYCODE_BUTTON_L1 -> "GAMEPAD_L"
-            KeyEvent.KEYCODE_BUTTON_R1 -> "GAMEPAD_R"
+            KeyEvent.KEYCODE_BUTTON_L1,
+            KeyEvent.KEYCODE_BUTTON_L2 -> "GAMEPAD_L"
+            KeyEvent.KEYCODE_BUTTON_R1,
+            KeyEvent.KEYCODE_BUTTON_R2 -> "GAMEPAD_R"
             KeyEvent.KEYCODE_BUTTON_START -> "GAMEPAD_START"
             KeyEvent.KEYCODE_BUTTON_SELECT -> "GAMEPAD_SELECT"
             KeyEvent.KEYCODE_ENTER -> "GAMEPAD_START"

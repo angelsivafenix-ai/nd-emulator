@@ -16,6 +16,7 @@ const Menu = {};
     { id: 'download',  label: 'Download Play', emoji: '📥', action: () => alert('Download Play (demo)') },
     { id: 'load',      label: 'Carregar Jogo', emoji: '📂', action: () => Core.openRomLoader() },
     { id: 'recent',    label: 'Jogos Recentes', emoji: '🕒', action: () => Menu.showRecentRomsMenu() },
+    { id: 'controller', label: 'Controle BT',  emoji: '🎮', action: () => Menu.showControllerConfig() },
     { id: 'savestate', label: 'Save States',  emoji: '💾', action: () => Menu.showSaveStateMenu() },
     { id: 'cheats',    label: 'Cheats',       emoji: '🎯', action: () => Menu.showCheatMenu() },
     { id: 'theme',     label: 'Tema',         emoji: '🌙', action: () => Menu.toggleTheme() },
@@ -196,14 +197,27 @@ const Menu = {};
     }
   };
 
+  // Listener de remapeamento compartilhado (evita acumular um por render)
+  let _ctrlKeyListener = null;
+
   Menu.showControllerConfig = function () {
     if (!$icons) return;
     $icons.innerHTML = '';
 
+    // Remove listener de remapeamento de uma renderização anterior
+    if (_ctrlKeyListener) {
+      window.removeEventListener('keydown', _ctrlKeyListener);
+      _ctrlKeyListener = null;
+    }
+
     // Título
     $icons.innerHTML = `
-      <div style="grid-column: 1 / -1; text-align:center; padding: 16px; font-size: 14px; font-weight: bold; color: #333;">
-        Configurar Controle Bluetooth
+      <div style="grid-column: 1 / -1; text-align:center; padding: 10px 16px; font-size: 14px; font-weight: bold; color: #333;">
+        🎮 Controle Bluetooth
+      </div>
+      <div style="grid-column: 1 / -1; text-align:center; font-size:10px; color:#666; padding:0 16px 8px;">
+        Gamepads Bluetooth padrão funcionam automaticamente (empareie nas configurações do Android primeiro).
+        Para personalizar: toque em um item abaixo e pressione o botão do controle.
       </div>
     `;
 
@@ -266,11 +280,15 @@ const Menu = {};
     back.style.padding = '12px';
     back.innerHTML = '<div style="font-size:11px; color:#d00;">❌ Voltar</div>';
     back.addEventListener('click', () => {
+      if (_ctrlKeyListener) {
+        window.removeEventListener('keydown', _ctrlKeyListener);
+        _ctrlKeyListener = null;
+      }
       Menu.renderSystemIcons();
     });
     $icons.appendChild(back);
 
-    // Escutar tecla pressionada para mapear
+    // Escutar tecla pressionada para mapear (listener único de módulo)
     const keyListener = (e) => {
       if (!editingKey) return;
       e.preventDefault();
@@ -279,21 +297,26 @@ const Menu = {};
       Menu.saveControllerMap();
       editingKey = null;
       window.removeEventListener('keydown', keyListener);
+      _ctrlKeyListener = null;
       Menu.showControllerConfig(); // recarrega tela
     };
+    _ctrlKeyListener = keyListener;
     window.addEventListener('keydown', keyListener);
 
-    // Aplicar mapeamento global para o Core
-    const originalIsKey = Core.isKey;
-    Core.isKey = function (key) {
-      // Verifica se a tecla pressionada está mapeada para alguma tecla do emulador
-      for (const [emulatorKey, mappedKey] of Object.entries(Menu.controllerMap)) {
-        if (mappedKey === key) {
-          return originalIsKey.call(Core, emulatorKey);
+    // Aplicar mapeamento global para o Core (wrapper instalado uma única vez)
+    if (!Core._isKeyWrapped) {
+      const originalIsKey = Core.isKey;
+      Core.isKey = function (key) {
+        // Verifica se a tecla pressionada está mapeada para alguma tecla do emulador
+        for (const [emulatorKey, mappedKey] of Object.entries(Menu.controllerMap)) {
+          if (mappedKey === key) {
+            return originalIsKey.call(Core, emulatorKey);
+          }
         }
-      }
-      return originalIsKey.call(Core, key);
-    };
+        return originalIsKey.call(Core, key);
+      };
+      Core._isKeyWrapped = true;
+    }
   };
 
   // ===== Save States UI =====

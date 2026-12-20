@@ -173,6 +173,25 @@ const Core = {};
 
   Core.isKey = (key) => keys.has(key);
 
+  // Controles touch só aparecem DURANTE o jogo: no menu/carregador eles
+  // ficavam por cima (z-index 150 > 100) e bloqueavam os cliques nos ícones
+  function syncTouchControls() {
+    const tc = document.getElementById('touch-controls');
+    if (!tc) return;
+    const menuOpen = $systemMenu && !$systemMenu.classList.contains('hidden');
+    const loaderOpen = $romLoader && !$romLoader.classList.contains('hidden');
+    const show = state.running && !menuOpen && !loaderOpen;
+    tc.classList.toggle('hidden', !show);
+  }
+  Core.syncTouchControls = syncTouchControls;
+
+  // Observa abrir/fechar do menu e do carregador pra sincronizar os controles
+  if (window.MutationObserver) {
+    const mo = new MutationObserver(syncTouchControls);
+    if ($systemMenu) mo.observe($systemMenu, { attributes: true, attributeFilter: ['class'] });
+    if ($romLoader) mo.observe($romLoader, { attributes: true, attributeFilter: ['class'] });
+  }
+
   // ===== API pública =====
 
   Core.state = state;
