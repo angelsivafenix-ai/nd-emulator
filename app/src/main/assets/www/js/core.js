@@ -421,8 +421,40 @@ const Core = {};
     return rom;
   };
 
-  // Carrega uma ROM pelo nome da pasta roms/
+  // Carrega ROM da pasta "Meus Jogos" (bridge Android: seleciona no Kotlin
+  // e busca os bytes via /romstream/current interceptado no WebViewClient)
+  Core.loadRomFromFolder = async function (index) {
+    if (!window.Android || !window.Android.selectRom) {
+      throw new Error('Bridge Android indisponível');
+    }
+    Core.showLoading('Carregando ROM...');
+    try {
+      window.Android.selectRom(index);
+      const resp = await fetch('/romstream/current');
+      const ct = resp.headers.get('content-type') || '';
+      if (!ct.includes('octet-stream')) {
+        const errText = await resp.text();
+        throw new Error(errText || ('Falha ao ler a ROM (HTTP ' + resp.status + ')'));
+      }
+      const buf = await resp.arrayBuffer();
+      const mg = window.MyGames || { roms: [] };
+      const name = (mg.roms[index] && mg.roms[index].name) || ('rom_' + index);
+      Core.hideLoading(); // o finalizeRomLoad assume o overlay do núcleo
+      await Core.loadRom(new File([buf], name));
+    } catch (e) {
+      Core.hideLoading();
+      throw e;
+    }
+  };
+
+  // Carrega uma ROM pelo nome: tenta a pasta "Meus Jogos" primeiro,
+  // depois a pasta roms/ dos assets
   Core.loadRomFromName = function (name) {
+    const mg = window.MyGames;
+    if (window.Android && mg && Array.isArray(mg.roms)) {
+      const idx = mg.roms.findIndex((r) => r.name === name);
+      if (idx >= 0) return Core.loadRomFromFolder(idx);
+    }
     return fetch(`roms/${name}`)
       .then((r) => {
         if (!r.ok) throw new Error('ROM não encontrada: ' + name);

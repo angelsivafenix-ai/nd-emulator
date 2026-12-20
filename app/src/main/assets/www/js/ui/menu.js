@@ -15,6 +15,7 @@ const Menu = {};
     { id: 'pictochat', label: 'PictoChat', emoji: '💬', action: () => alert('PictoChat (demo)') },
     { id: 'download',  label: 'Download Play', emoji: '📥', action: () => alert('Download Play (demo)') },
     { id: 'load',      label: 'Carregar Jogo', emoji: '📂', action: () => Core.openRomLoader() },
+    { id: 'mygames',   label: 'Meus Jogos',    emoji: '📚', action: () => Menu.showMyGamesMenu() },
     { id: 'recent',    label: 'Jogos Recentes', emoji: '🕒', action: () => Menu.showRecentRomsMenu() },
     { id: 'controller', label: 'Controle BT',  emoji: '🎮', action: () => Menu.showControllerConfig() },
     { id: 'savestate', label: 'Save States',  emoji: '💾', action: () => Menu.showSaveStateMenu() },
@@ -996,6 +997,143 @@ const Menu = {};
 
   Menu.onKeyDown = function (e) {
     if (e.key === 'Enter') Core.openRomLoader();
+  };
+
+  // ===== Meus Jogos: pasta de ROMs (bridge Android + SAF) =====
+
+  // Escapa HTML (nomes de arquivo vêm do filesystem)
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // Estado global do scanner (preenchido pela bridge / callback do picker)
+  window.MyGames = {
+    roms: [],
+    onPicked: function (json) {
+      try { window.MyGames.roms = JSON.parse(json); } catch (e) { window.MyGames.roms = []; }
+      Menu.showMyGamesMenu();
+    },
+  };
+
+  const sysInfo = (name) => {
+    const ext = name.split('.').pop().toLowerCase();
+    if (ext === 'nds') return { label: 'NDS', emoji: '🎮' };
+    if (ext === 'gba') return { label: 'GBA', emoji: '🕹️' };
+    if (ext === 'sfc' || ext === 'smc' || ext === 'fig' || ext === 'swc') return { label: 'SNES', emoji: '🆓' };
+    if (ext === 'gb' || ext === 'gbc') return { label: 'GB/GBC', emoji: '📱' };
+    if (ext === 'zip') return { label: 'ZIP', emoji: '📦' };
+    return { label: '???', emoji: '📄' };
+  };
+
+  Menu.showMyGamesMenu = function () {
+    if (!$icons) return;
+    $icons.innerHTML = '';
+
+    const hasAndroid = !!(window.Android && window.Android.pickFolder);
+    const hasFolder = hasAndroid && window.Android.hasFolder();
+
+    $icons.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align:center; padding: 10px 16px 4px; font-size: 14px; font-weight: bold; color: #333;">
+        📚 Meus Jogos
+      </div>
+    `;
+
+    if (!hasAndroid) {
+      $icons.innerHTML += `
+        <div style="grid-column: 1 / -1; text-align:center; color:#666; font-size:12px; padding: 20px;">
+          Disponível no app Android.<br>
+          Use "📂 Carregar Jogo" para ROMs avulsas.
+        </div>
+      `;
+    } else if (!hasFolder) {
+      const pickBtn = document.createElement('div');
+      pickBtn.className = 'menu-icon';
+      pickBtn.style.gridColumn = '1 / -1';
+      pickBtn.style.textAlign = 'center';
+      pickBtn.style.padding = '20px';
+      pickBtn.innerHTML = `
+        <div style="font-size:13px; color:#2196f3; cursor:pointer;">📁 Escolher pasta de ROMs</div>
+        <div style="font-size:9px; color:#888; margin-top:6px;">
+          A pasta fica salva: os jogos aparecem aqui sem re-selecionar arquivo
+        </div>`;
+      pickBtn.addEventListener('click', () => {
+        window.Android.pickFolder('window.MyGames.onPicked');
+      });
+      $icons.appendChild(pickBtn);
+    } else {
+      let roms = [];
+      try { roms = JSON.parse(window.Android.romsJson()); } catch (e) { roms = []; }
+      window.MyGames.roms = roms;
+
+      if (!roms.length) {
+        $icons.innerHTML += `
+          <div style="grid-column: 1 / -1; text-align:center; color:#666; font-size:12px; padding: 20px;">
+            Nenhuma ROM encontrada na pasta<br>
+            (.nds, .gba, .gbc, .gb, .sfc, .smc, .zip)
+          </div>
+        `;
+      } else {
+        roms.forEach((r) => {
+          const info = sysInfo(r.name);
+          const el = document.createElement('div');
+          el.className = 'menu-icon';
+          el.style.width = '100%';
+          el.style.height = '56px';
+          el.style.flexDirection = 'row';
+          el.style.alignItems = 'center';
+          el.style.gap = '10px';
+          el.style.padding = '0 16px';
+          el.innerHTML = `
+            <span style="font-size:20px;">${info.emoji}</span>
+            <div style="flex:1; text-align:left; overflow:hidden;">
+              <div style="font-size:11px; font-weight:bold; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(r.name)}</div>
+              <div style="font-size:9px; color:#666;">${info.label}</div>
+            </div>
+          `;
+          el.addEventListener('click', () => {
+            document.getElementById('system-menu').classList.add('hidden');
+            Core.loadRomFromFolder(r.i).catch((err) => {
+              alert('Erro ao carregar: ' + (err.message || err));
+              document.getElementById('system-menu').classList.remove('hidden');
+              Menu.showMyGamesMenu();
+            });
+          });
+          $icons.appendChild(el);
+        });
+      }
+
+      const refresh = document.createElement('div');
+      refresh.className = 'menu-icon';
+      refresh.style.gridColumn = '1 / -1';
+      refresh.style.textAlign = 'center';
+      refresh.style.padding = '10px';
+      refresh.innerHTML = '<div style="font-size:11px; color:#2196f3; cursor:pointer;">🔄 Atualizar lista</div>';
+      refresh.addEventListener('click', () => Menu.showMyGamesMenu());
+      $icons.appendChild(refresh);
+
+      const change = document.createElement('div');
+      change.className = 'menu-icon';
+      change.style.gridColumn = '1 / -1';
+      change.style.textAlign = 'center';
+      change.style.padding = '10px';
+      change.innerHTML = '<div style="font-size:11px; color:#ff9800; cursor:pointer;">📁 Trocar pasta</div>';
+      change.addEventListener('click', () => {
+        window.Android.pickFolder('window.MyGames.onPicked');
+      });
+      $icons.appendChild(change);
+    }
+
+    // Botão voltar
+    const back = document.createElement('div');
+    back.className = 'menu-icon';
+    back.style.gridColumn = '1 / -1';
+    back.style.textAlign = 'center';
+    back.style.padding = '12px';
+    back.innerHTML = '<div style="font-size:11px; color:#d00;">❌ Voltar</div>';
+    back.addEventListener('click', () => {
+      Menu.renderSystemIcons();
+      Menu.focusFirst();
+    });
+    $icons.appendChild(back);
   };
 
   // ===== Navegação do menu por D-pad/botões =====

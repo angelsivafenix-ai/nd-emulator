@@ -7,15 +7,18 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -32,7 +35,11 @@ import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -44,11 +51,20 @@ class MainActivity : AppCompatActivity() {
 
     private val REQUEST_FILE_PICKER = 1001
     private val REQUEST_STORAGE_PERMISSION = 1002
+    private val REQUEST_OPEN_DOCUMENT_TREE = 1003
+
+    // "Meus Jogos": pasta de ROMs escolhida pelo usuário (SAF, permissão persistente)
+    private var romFolderUri: Uri? = null
+    private var romList: List<Pair<String, Uri>> = emptyList()
+    private var pendingRomUri: Uri? = null
+    private var pendingFolderCallback: String? = null
+
+    private val ROM_EXTENSIONS = setOf("nds", "gba", "gbc", "gb", "sfc", "smc", "fig", "swc", "zip")
 
     // Configuração do repositório para update checker
     private val GITHUB_OWNER = "angelsivafenix-ai"
     private val GITHUB_REPO = "nd-emulator"
-    private val CURRENT_VERSION_NAME = "3.6.1"
+    private val CURRENT_VERSION_NAME = "3.7.0"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,6 +96,32 @@ class MainActivity : AppCompatActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 return false
+            }
+
+            // "/romstream/current": stream da ROM selecionada na pasta "Meus Jogos"
+            // (interceptado antes do NetworkStack — não passa pelo NanoHTTPD)
+            override fun shouldInterceptRequest(
+                view: WebView?, request: WebResourceRequest?
+            ): WebResourceResponse? {
+                if (request?.url?.path != "/romstream/current") return null
+                val uri = synchronized(this@MainActivity) { pendingRomUri }
+                if (uri == null) {
+                    return WebResourceResponse(
+                        "text/plain", "utf-8",
+                        ByteArrayInputStream("Nenhuma ROM selecionada".toByteArray())
+                    )
+                }
+                return try {
+                    val stream = contentResolver.openInputStream(uri)
+                        ?: throw IOException("Não foi possível abrir a ROM")
+                    WebResourceResponse("application/octet-stream", null, stream)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    WebResourceResponse(
+                        "text/plain", "utf-8",
+                        ByteArrayInputStream("Erro ao ler a ROM: ${e.message}".toByteArray())
+                    )
+                }
             }
         }
 
@@ -119,6 +161,10 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
         }
+
+        // Bridge JS↔Kotlin para o scanner de pasta "Meus Jogos"
+        webView.addJavascriptInterface(AndroidBridge(), "Android")
+        restoreRomFolder()
 
         // Carrega o emulador via servidor HTTP local (127.0.0.1) com headers
         // COOP/COEP: necessário para SharedArrayBuffer (pthreads do melonDS-WASM),
@@ -410,6 +456,139 @@ class MainActivity : AppCompatActivity() {
                 filePathCallback?.onReceiveValue(null)
             }
             filePathCallback = null
+            return
+        }
+
+        if (requestCode == REQUEST_OPEN_DOCUMENT_TREE) {
+            if (resultCode == Activity.RESULT_OK) {
+                data?.data?.let { onFolderPicked(it) }
+            } else {
+                pendingFolderCallback = null
+            }
+        }
+    }
+
+    // ===== "Meus Jogos": pasta de ROMs via SAF =====
+
+    private fun restoreRomFolder() {
+        try {
+            val uriStr = getSharedPreferences("romfolder", MODE_PRIVATE)
+                .getString("tree_uri", null) ?: return
+            val uri = Uri.parse(uriStr)
+            val granted = contentResolver.persistedUriPermissions.any {
+                it.uri == uri && it.isReadPermission
+            }
+            if (!granted) return
+            synchronized(this) {
+                romFolderUri = uri
+                romList = listRomsInFolder(uri)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    private fun onFolderPicked(uri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        val list = listRomsInFolder(uri)
+        synchronized(this) {
+            romFolderUri = uri
+            romList = list
+        }
+        getSharedPreferences("romfolder", MODE_PRIVATE).edit()
+            .putString("tree_uri", uri.toString()).apply()
+
+        // Avisa o JS: window.MyGames.onPicked(json)
+        val cb = pendingFolderCallback
+        pendingFolderCallback = null
+        if (cb != null) {
+            val json = romsToJson(list)
+            webView.post {
+                webView.evaluateJavascript("$cb($json)", null)
+            }
+        }
+    }
+
+    private fun listRomsInFolder(treeUri: Uri): List<Pair<String, Uri>> {
+        val out = ArrayList<Pair<String, Uri>>()
+        try {
+            val seg = treeUri.lastPathSegment ?: return emptyList()
+            val childrenUri = DocumentsContract.buildChildDocumentsUri(treeUri.authority, seg)
+            contentResolver.query(
+                childrenUri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID
+                ),
+                null, null, null
+            )?.use { c ->
+                val nameIdx = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val idIdx = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                while (c.moveToNext()) {
+                    val name = c.getString(nameIdx) ?: continue
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    if (ext !in ROM_EXTENSIONS) continue
+                    val docId = c.getString(idIdx) ?: continue
+                    val docUri = DocumentsContract.buildDocumentUri(treeUri.authority, docId)
+                    out.add(Pair(name, docUri))
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        return out.sortedBy { it.first.lowercase() }
+    }
+
+    private fun romsToJson(list: List<Pair<String, Uri>>): String {
+        val arr = JSONArray()
+        list.forEachIndexed { i, (name, _) ->
+            arr.put(JSONObject().put("i", i).put("name", name))
+        }
+        return arr.toString()
+    }
+
+    /**
+     * Bridge JS↔Kotlin (window.Android) para a pasta "Meus Jogos".
+     * Métodos rodam em thread de binding — estado protegido por synchronized.
+     */
+    inner class AndroidBridge {
+        @JavascriptInterface
+        fun pickFolder(callback: String) {
+            pendingFolderCallback = callback
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                }
+                try {
+                    startActivityForResult(
+                        Intent.createChooser(intent, "Escolher pasta de ROMs"),
+                        REQUEST_OPEN_DOCUMENT_TREE
+                    )
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    pendingFolderCallback = null
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun hasFolder(): Boolean = synchronized(this@MainActivity) { romFolderUri != null }
+
+        @JavascriptInterface
+        fun romsJson(): String = synchronized(this@MainActivity) { romsToJson(romList) }
+
+        @JavascriptInterface
+        fun selectRom(index: Int) {
+            synchronized(this@MainActivity) {
+                pendingRomUri = if (index in romList.indices) romList[index].second else null
+            }
         }
     }
 
