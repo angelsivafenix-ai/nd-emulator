@@ -27,3 +27,6 @@ Thumbs.db
 .idea/
 *.iml
 .vscode/
+
+# Node (testes)
+node_modules/
