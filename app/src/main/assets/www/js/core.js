@@ -146,12 +146,16 @@ const Core = {};
     // Atalhos de sistema
     if (e.key === 'o' || e.key === 'O') Core.openRomLoader();
     if (e.key === 'Escape') {
-      // Com um jogo rodando no núcleo real: pausa e abre o menu
-      // (save states, continuar). Sem jogo: volta ao menu direto.
+      // Tecla/botão MENU:
+      //  - jogo rodando no núcleo real: pausa e abre o menu (save states)
+      //  - jogo rodando no demo: volta ao menu
+      //  - sem jogo: abre o carregador de ROM (o botão MENU sempre faz algo)
       if (state.running && window.WasmIntegration && window.WasmIntegration.isActive()) {
         Core.togglePauseMenu();
-      } else {
+      } else if (state.running) {
         Core.returnToMenu();
+      } else {
+        Core.openRomLoader();
       }
     }
     // Obs.: atalhos S/L/R de save/reset foram REMOVIDOS — conflitam com os
@@ -386,11 +390,16 @@ const Core = {};
         .then(() => Core.hideLoading())
         .catch((err) => {
           Core.hideLoading();
-          console.error('Falha no núcleo WASM, caindo para demo:', err);
-          Core.updateMenuStatus('Erro no núcleo real (modo demo): ' + err.message);
+          console.error('Falha no núcleo WASM:', err);
           const sysName = state.system + 'System';
           if (window[sysName] && window[sysName].init) {
+            // Fallback demo (só existe para NDS/GBA/GBC)
+            Core.updateMenuStatus('Erro no núcleo real (modo demo): ' + err.message);
             window[sysName].init(rom);
+          } else {
+            // Sem demo para este sistema (ex: SNES): mostra o erro e volta ao menu
+            alert('Erro ao carregar o jogo:\n' + (err.message || err) + '\n\nVerifique se a ROM é válida.');
+            Core.returnToMenu();
           }
         });
     } else if (EmulatorCore.isDemo()) {

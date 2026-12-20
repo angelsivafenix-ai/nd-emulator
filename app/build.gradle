@@ -11,8 +11,8 @@ android {
         applicationId "com.example.ndsemu"
         minSdk 21
         targetSdk 34
-        versionCode 6
-        versionName "3.3.0"
+        versionCode 7
+        versionName "3.4.0"
     }
 
     buildTypes {
@@ -25,6 +25,12 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    // Não empacotar node_modules, testes e arquivos de debug dentro do APK
+    // (tests/ fica dentro de assets/www e o node_modules local inchava o APK em 8MB)
+    aaptOptions {
+        ignoreAssetsPattern = "!node_modules:!tests:!*.map:!*.d.ts:!*.tsbuildinfo:!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
     }
 
     kotlinOptions {

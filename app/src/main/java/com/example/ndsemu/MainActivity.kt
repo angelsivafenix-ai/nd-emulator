@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
@@ -17,14 +19,20 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -40,7 +48,7 @@ class MainActivity : AppCompatActivity() {
     // Configuração do repositório para update checker
     private val GITHUB_OWNER = "angelsivafenix-ai"
     private val GITHUB_REPO = "nd-emulator"
-    private val CURRENT_VERSION_NAME = "3.3.0"
+    private val CURRENT_VERSION_NAME = "3.4.0"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -160,12 +168,26 @@ class MainActivity : AppCompatActivity() {
                 val htmlUrl = if (json.has("html_url")) json.getString("html_url") else null
                 val body = if (json.has("body")) json.optString("body", "") else ""
 
+                // URL do asset .apk da release (para o updater in-app)
+                var apkUrl: String? = null
+                if (json.has("assets")) {
+                    val assets = json.getJSONArray("assets")
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.getJSONObject(i)
+                        val assetUrl = asset.optString("browser_download_url", "")
+                        if (asset.optString("name", "").endsWith(".apk") && assetUrl.isNotEmpty()) {
+                            apkUrl = assetUrl
+                            break
+                        }
+                    }
+                }
+
                 if (tagName != null) {
                     // Compara semver completo (major.minor.patch), não só o major
                     val remote = parseVersion(tagName)
                     val current = parseVersion(CURRENT_VERSION_NAME)
                     if (isNewer(remote, current)) {
-                        showUpdateDialog(tagName, body ?: "", htmlUrl ?: "")
+                        showUpdateDialog(tagName, body ?: "", htmlUrl ?: "", apkUrl)
                     }
                 }
             } catch (e: Exception) {
@@ -190,19 +212,150 @@ class MainActivity : AppCompatActivity() {
         return false
     }
 
-    private fun showUpdateDialog(version: String, changelog: String, url: String) {
+    private fun showUpdateDialog(version: String, changelog: String, url: String, apkUrl: String?) {
         AlertDialog.Builder(this)
             .setTitle("Atualização disponível")
             .setMessage("Versão $version está disponível.\n\n$changelog\n\nDeseja atualizar agora?")
             .setPositiveButton("Atualizar") { _, _ ->
-                val intent = Intent(Intent.ACTION_VIEW).apply {
-                    data = Uri.parse(url)
+                if (apkUrl != null) {
+                    // Updater in-app: baixa o APK e abre o instalador
+                    downloadAndInstall(apkUrl)
+                } else {
+                    // Fallback: abre a página da release no navegador
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        data = Uri.parse(url)
+                    }
+                    startActivity(intent)
                 }
-                startActivity(intent)
             }
             .setNegativeButton("Depois") { _, _ -> }
             .setCancelable(false)
             .show()
+    }
+
+    /**
+     * Updater in-app: baixa o APK da release com barra de progresso
+     * e abre o instalador do Android quando terminar.
+     */
+    private fun downloadAndInstall(url: String) {
+        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).also { it.setMargins(48, 32, 48, 8) }
+        }
+        val label = TextView(this).apply {
+            text = "Baixando atualização..."
+            gravity = Gravity.CENTER
+            setPadding(48, 0, 48, 32)
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(progressBar)
+            addView(label)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Atualizando")
+            .setView(container)
+            .setCancelable(false)
+            .show()
+
+        lifecycleScope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    val dest = File(cacheDir, "update.apk")
+                    if (dest.exists()) dest.delete()
+                    val connection = URL(url).openConnection() as HttpURLConnection
+                    connection.instanceFollowRedirects = true
+                    connection.setRequestProperty("User-Agent", "NDS-Emulator-Android")
+                    connection.connectTimeout = 15000
+                    connection.readTimeout = 30000
+                    connection.connect()
+                    val total = connection.contentLengthLong
+                    var lastPct = -1
+                    dest.outputStream().use { out ->
+                        connection.inputStream.use { input ->
+                            val buffer = ByteArray(16384)
+                            var downloaded = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read == -1) break
+                                out.write(buffer, 0, read)
+                                downloaded += read
+                                if (total > 0) {
+                                    val pct = (downloaded * 100 / total).toInt()
+                                    if (pct != lastPct && pct % 2 == 0) {
+                                        lastPct = pct
+                                        withContext(Dispatchers.Main) {
+                                            progressBar.progress = pct
+                                            label.text = "Baixando atualização... $pct%"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    connection.disconnect()
+                    dest
+                }
+                withContext(Dispatchers.Main) {
+                    dialog.dismiss()
+                    installApk(file)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                withContext(Dispatchers.Main) {
+                    dialog.dismiss()
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Erro ao baixar")
+                        .setMessage("Não foi possível baixar a atualização: ${e.message}\n\nDeseja abrir a página da release no navegador?")
+                        .setPositiveButton("Abrir navegador") { _, _ ->
+                            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                                data = Uri.parse("https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/latest")
+                            })
+                        }
+                        .setNegativeButton("Fechar", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    /** Abre o instalador do Android para o APK baixado (via FileProvider). */
+    private fun installApk(file: File) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            AlertDialog.Builder(this)
+                .setTitle("Permissão necessária")
+                .setMessage("Toque em \"Permitir desta app\" na próxima tela e depois volte para atualizar novamente.")
+                .setPositiveButton("Abrir configurações") { _, _ ->
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                        Toast.makeText(this, "Abra as configurações e permita instalar apps", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Toast.makeText(this, "Erro ao abrir o instalador: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun openFilePicker() {
