@@ -200,6 +200,9 @@ html, body {
 .menu-body {
   flex: 1;
   padding: 20px;
+  /* padding inferior: mantém os últimos ícones ACIMA dos controles touch
+     (que ficam sempre visíveis e por cima do menu, z-index 150 > 100) */
+  padding-bottom: 190px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -214,6 +217,12 @@ html, body {
   width: 100%;
   max-width: 460px;
   justify-items: center;
+}
+.menu-icon.focused {
+  outline: 3px solid #0078d7;
+  outline-offset: 2px;
+  box-shadow: 0 0 14px rgba(0,120,215,0.55);
+  transform: scale(1.06);
 }
 .menu-icon {
   width: 64px;

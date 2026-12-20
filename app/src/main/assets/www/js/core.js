@@ -173,24 +173,9 @@ const Core = {};
 
   Core.isKey = (key) => keys.has(key);
 
-  // Controles touch só aparecem DURANTE o jogo: no menu/carregador eles
-  // ficavam por cima (z-index 150 > 100) e bloqueavam os cliques nos ícones
-  function syncTouchControls() {
-    const tc = document.getElementById('touch-controls');
-    if (!tc) return;
-    const menuOpen = $systemMenu && !$systemMenu.classList.contains('hidden');
-    const loaderOpen = $romLoader && !$romLoader.classList.contains('hidden');
-    const show = state.running && !menuOpen && !loaderOpen;
-    tc.classList.toggle('hidden', !show);
-  }
-  Core.syncTouchControls = syncTouchControls;
-
-  // Observa abrir/fechar do menu e do carregador pra sincronizar os controles
-  if (window.MutationObserver) {
-    const mo = new MutationObserver(syncTouchControls);
-    if ($systemMenu) mo.observe($systemMenu, { attributes: true, attributeFilter: ['class'] });
-    if ($romLoader) mo.observe($romLoader, { attributes: true, attributeFilter: ['class'] });
-  }
+  // Obs.: os controles touch ficam SEMPRE visíveis (visível no menu também).
+  // Para não bloquearem os ícones do menu, o .menu-body tem padding inferior
+  // que mantém os ícones acima da zona dos botões (ver css/style.css).
 
   // ===== API pública =====
 
@@ -232,6 +217,7 @@ const Core = {};
       Core.updateMenuStatus('Jogo pausado');
       menu.classList.remove('hidden');
       if (window.Menu && Menu.renderSystemIcons) Menu.renderSystemIcons();
+      if (window.Menu && Menu.focusFirst) Menu.focusFirst();
     } else {
       Core.resumeFromMenu();
     }
@@ -831,6 +817,7 @@ const Core = {};
     if ($systemMenu) $systemMenu.classList.remove('hidden');
     if ($romLoader) $romLoader.classList.add('hidden');
     if (Menu.renderSystemIcons) Menu.renderSystemIcons();
+    if (Menu.focusFirst) Menu.focusFirst();
     Core.loadRomList();
   };
 
@@ -850,12 +837,23 @@ const Core = {};
       });
   };
 
-  // Atalhos de teclado do sistema (quando não está em jogo)
+  // Navegação do menu por D-pad/setas + ativação com A/Enter.
+  // Funciona no menu principal E no menu de pausa (jogo pausado).
+  // Cobre também os GAMEPAD_* que a MainActivity injeta do controle BT.
+  const NAV_ALIAS = {
+    GAMEPAD_DPAD_UP: 'ArrowUp', GAMEPAD_DPAD_DOWN: 'ArrowDown',
+    GAMEPAD_DPAD_LEFT: 'ArrowLeft', GAMEPAD_DPAD_RIGHT: 'ArrowRight',
+    GAMEPAD_A: 'z', GAMEPAD_START: 'Enter',
+  };
   if (typeof window !== 'undefined') {
     window.addEventListener('keydown', (e) => {
-      if (state.bootMenu && !state.running) {
-        Menu.onKeyDown(e);
-      }
+      if (!$systemMenu || $systemMenu.classList.contains('hidden')) return;
+      const k = NAV_ALIAS[e.key] || e.key;
+      if (k === 'ArrowUp') { Menu.moveFocus('up'); e.preventDefault(); }
+      else if (k === 'ArrowDown') { Menu.moveFocus('down'); e.preventDefault(); }
+      else if (k === 'ArrowLeft') { Menu.moveFocus('left'); e.preventDefault(); }
+      else if (k === 'ArrowRight') { Menu.moveFocus('right'); e.preventDefault(); }
+      else if (k === 'z' || k === 'Enter') { Menu.activateFocused(); e.preventDefault(); }
     });
   }
 

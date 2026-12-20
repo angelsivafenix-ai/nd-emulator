@@ -998,5 +998,42 @@ const Menu = {};
     if (e.key === 'Enter') Core.openRomLoader();
   };
 
+  // ===== Navegação do menu por D-pad/botões =====
+  // Foca o primeiro ícone ao renderizar o menu principal
+  Menu.focusFirst = function () {
+    const icons = Array.from($icons.querySelectorAll('.menu-icon'));
+    icons.forEach((i) => i.classList.remove('focused'));
+    if (icons.length) {
+      icons[0].classList.add('focused');
+      if (icons[0].scrollIntoView) icons[0].scrollIntoView({ block: 'nearest' });
+    }
+  };
+
+  Menu.moveFocus = function (dir) {
+    const icons = Array.from($icons.querySelectorAll('.menu-icon'));
+    if (!icons.length) return;
+    const cols = 4;
+    let idx = icons.findIndex((i) => i.classList.contains('focused'));
+    if (idx < 0) {
+      idx = 0;
+    } else {
+      if (dir === 'up') idx -= cols;
+      else if (dir === 'down') idx += cols;
+      else if (dir === 'left') idx -= 1;
+      else if (dir === 'right') idx += 1;
+      idx = Math.max(0, Math.min(icons.length - 1, idx));
+    }
+    icons.forEach((i) => i.classList.remove('focused'));
+    icons[idx].classList.add('focused');
+    if (icons[idx].scrollIntoView) icons[idx].scrollIntoView({ block: 'nearest' });
+  };
+
+  Menu.activateFocused = function () {
+    const f = $icons.querySelector('.menu-icon.focused');
+    if (!f) return;
+    const btn = f.querySelector('button');
+    (btn || f).click();
+  };
+
   return Menu;
 })();
