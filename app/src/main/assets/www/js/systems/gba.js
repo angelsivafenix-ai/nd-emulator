@@ -2,7 +2,9 @@
    NDS Emulator - Sistema Game Boy Advance (Demo)
    ===================================================================== */
 
-const GbaSystem = (() => {
+const GbaSystem = {};
+
+(() => {
   'use strict';
 
   let rom = null;

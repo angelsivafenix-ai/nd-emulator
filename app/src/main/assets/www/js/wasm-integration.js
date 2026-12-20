@@ -26,27 +26,51 @@ let detachers = [];        // funções de limpeza de input/listeners
 function ensureScreenCanvas(side) {
   const holder = document.getElementById(side === 'top' ? 'top-content' : 'bottom-content');
   if (!holder) return null;
-  let canvas = holder.querySelector('canvas.emu-screen');
+  // Reutiliza o canvas que o core.js já criou (nunca recria: os contexts
+  // do core.js apontam para ele)
+  let canvas = holder.querySelector('canvas');
   if (!canvas) {
     holder.innerHTML = '';
     canvas = document.createElement('canvas');
     canvas.className = 'emu-screen';
-    canvas.width = 256;
-    canvas.height = 192;
-    canvas.style.width = '100%';
-    canvas.style.height = '100%';
-    canvas.style.imageRendering = 'pixelated';
-    canvas.style.display = 'block';
-    canvas.style.background = '#000';
+    canvas.style.cssText = 'width:100%;height:100%;display:block;background:#000;image-rendering:pixelated;';
     holder.appendChild(canvas);
   }
+  if (canvas.width !== 256) canvas.width = 256;
+  if (canvas.height !== 192) canvas.height = 192;
   return canvas;
+}
+
+// Palco overlay para os SDKs (mGBA/Snes9x) montarem seu próprio canvas,
+// sem destruir o canvas das telas do app
+function mountStage(side) {
+  const holder = document.getElementById(side === 'top' ? 'top-content' : 'bottom-content');
+  if (!holder) return null;
+  const canvas = ensureScreenCanvas(side);
+  if (canvas) canvas.style.display = 'none';
+  let stage = holder.querySelector('.wasm-stage');
+  if (!stage) {
+    stage = document.createElement('div');
+    stage.className = 'wasm-stage';
+    stage.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000;';
+    holder.appendChild(stage);
+  }
+  stage.style.display = 'flex';
+  return stage;
+}
+
+function unmountStage(side) {
+  const holder = document.getElementById(side === 'top' ? 'top-content' : 'bottom-content');
+  if (!holder) return;
+  holder.querySelectorAll('.wasm-stage').forEach((el) => el.remove());
+  const canvas = ensureScreenCanvas(side);
+  if (canvas) canvas.style.display = 'block';
 }
 
 function clearScreenCanvas(side) {
   const holder = document.getElementById(side === 'top' ? 'top-content' : 'bottom-content');
   if (!holder) return;
-  const canvas = holder.querySelector('canvas.emu-screen');
+  const canvas = holder.querySelector('canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   if (ctx) {
@@ -267,12 +291,9 @@ const SNES_KEYMAP = {
 async function startSnes(rom) {
   const buffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
 
-  const mountPoint = document.getElementById('top-content');
-  if (!mountPoint) throw new Error('Tela superior não encontrada');
-  mountPoint.innerHTML = '';
-  const mountDiv = document.createElement('div');
-  mountDiv.style.cssText = 'width:100%;height:100%;display:flex;align-items:center;justify-content:center;';
-  mountPoint.appendChild(mountDiv);
+  // O SDK monta o próprio canvas dentro do palco overlay
+  const mountDiv = mountStage('top');
+  if (!mountDiv) throw new Error('Tela superior não encontrada');
 
   drawScreenMessage('bottom', 'SNES:\no jogo roda na tela de cima');
 
@@ -325,14 +346,9 @@ const GBA_KEYMAP = {
 async function startGba(rom) {
   const buffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
 
-  const topHolder = ensureScreenCanvas('top');
-  if (!topHolder) throw new Error('Tela superior não encontrada');
-  // O SDK monta o próprio canvas dentro do elemento
-  const mountPoint = document.getElementById('top-content');
-  mountPoint.innerHTML = '';
-  const mountDiv = document.createElement('div');
-  mountDiv.style.cssText = 'width:100%;height:100%;display:flex;align-items:center;justify-content:center;';
-  mountPoint.appendChild(mountDiv);
+  // O SDK monta o próprio canvas dentro do palco overlay
+  const mountDiv = mountStage('top');
+  if (!mountDiv) throw new Error('Tela superior não encontrada');
 
   drawScreenMessage('bottom', 'GBA/GBC:\no jogo roda na tela de cima');
 
@@ -540,6 +556,9 @@ W.stop = async () => {
   try { if (snesPlay) await snesPlay.destroy(); } catch {}
   snesPlay = null;
   activeSystem = null;
+  // Remove os palcos dos SDKs e devolve as telas ao core.js (canvas + welcome)
+  unmountStage('top');
+  unmountStage('bottom');
   clearScreenCanvas('top');
   clearScreenCanvas('bottom');
 };

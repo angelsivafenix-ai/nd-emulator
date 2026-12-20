@@ -4,7 +4,9 @@
    informações básicas do cabeçalho para exibição.
    ===================================================================== */
 
-const RomLoader = (() => {
+const RomLoader = {};
+
+(() => {
   'use strict';
 
   // Detecta se o arquivo é um ZIP (magic bytes "PK")

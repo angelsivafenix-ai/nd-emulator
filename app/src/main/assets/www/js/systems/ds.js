@@ -3,7 +3,9 @@
    Renderiza telas de teste com layout fiel ao firmware original.
    ===================================================================== */
 
-const DsSystem = (() => {
+const DsSystem = {};
+
+(() => {
   'use strict';
 
   let rom = null;

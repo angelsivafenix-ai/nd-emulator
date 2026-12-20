@@ -3,7 +3,9 @@
    Gerencia estado, loop principal, renderização nas duas telas e input.
    ===================================================================== */
 
-const Core = (() => {
+const Core = {};
+
+(() => {
   'use strict';
 
   const state = {
@@ -28,16 +30,29 @@ const Core = (() => {
   const $systemMenu = $id('system-menu');
   const $menuIcons = $id('menu-icons');
 
-  // Verificar se elementos existem
-  if (!$top || !$bottom) {
-    console.error('Elementos de tela não encontrados!');
-  } else {
-    $top.width = 256; $top.height = 192;
-    $bottom.width = 256; $bottom.height = 192;
+  // Os holders (#top-content/#bottom-content) são <div>: cria um <canvas>
+  // real dentro de cada um. Sem isso, getContext() falhava com TypeError e
+  // TODO o core.js morria (tela preta, sem menu).
+  function ensureCanvas(holder) {
+    if (!holder) return null;
+    let canvas = holder.querySelector('canvas');
+    if (!canvas) {
+      holder.innerHTML = '';
+      canvas = document.createElement('canvas');
+      canvas.className = 'emu-screen';
+      canvas.style.cssText = 'width:100%;height:100%;display:block;background:#000;image-rendering:pixelated;';
+      holder.appendChild(canvas);
+    }
+    canvas.width = 256;
+    canvas.height = 192;
+    return canvas;
   }
 
-  const ctxTop = $top ? $top.getContext('2d', { alpha: false }) : null;
-  const ctxBot = $bottom ? $bottom.getContext('2d', { alpha: false }) : null;
+  const $topCanvas = ensureCanvas($top);
+  const $bottomCanvas = ensureCanvas($bottom);
+
+  const ctxTop = $topCanvas ? $topCanvas.getContext('2d', { alpha: false }) : null;
+  const ctxBot = $bottomCanvas ? $bottomCanvas.getContext('2d', { alpha: false }) : null;
 
   // Desenha um quadro em uma tela (pixel-perfect, sem suavizar)
   function drawScreen(ctx, fn) {
@@ -229,19 +244,24 @@ const Core = (() => {
     const dt = timestamp - state.lastTime;
     state.lastTime = timestamp;
 
-    // Atualiza o núcleo ativo (demo, WASM ou JNI)
+    // Quando o núcleo real (WASM) está ativo, ELE desenha nas telas
+    // (via eventos de frame) — o loop demo não deve pintar por cima.
+    const wasmActive = !!(window.WasmIntegration && window.WasmIntegration.isActive());
+
     if (state.running) {
-      if (EmulatorCore.isDemo()) {
-        // Modo demo: usa os sistemas ds.js, gba.js, gbc.js
-        const sysName = state.system + 'System';
-        if (window[sysName]) {
-          if (window[sysName].update) window[sysName].update(dt);
-          if (window[sysName].render) window[sysName].render(ctxTop, ctxBot);
+      if (!wasmActive) {
+        if (EmulatorCore.isDemo()) {
+          // Modo demo: usa os sistemas ds.js, gba.js, gbc.js
+          const sysName = state.system + 'System';
+          if (window[sysName]) {
+            if (window[sysName].update) window[sysName].update(dt);
+            if (window[sysName].render) window[sysName].render(ctxTop, ctxBot);
+          }
+        } else {
+          // Modo WASM/JNI antigo: usa o EmulatorCore
+          EmulatorCore.update(dt);
+          EmulatorCore.render(ctxTop, ctxBot);
         }
-      } else {
-        // Modo WASM/JNI: usa o EmulatorCore
-        EmulatorCore.update(dt);
-        EmulatorCore.render(ctxTop, ctxBot);
       }
     } else {
       // Quando não está executando um jogo, desenhar tela de boas-vindas
@@ -249,11 +269,12 @@ const Core = (() => {
       if (ctxBot) drawWelcomeScreen(ctxBot);
     }
 
-    // Desenha OSD
-    drawOSD();
-
-    // Overlay de Save States na tela inferior durante o jogo
-    drawSaveStateOverlay();
+    // OSD e overlay de save states só no modo demo (o núcleo real
+    // preenche as telas inteiras; o menu de pausa cuida dos estados)
+    if (!wasmActive) {
+      drawOSD();
+      drawSaveStateOverlay();
+    }
 
     state.frameCount++;
     requestAnimationFrame(Core.loop);

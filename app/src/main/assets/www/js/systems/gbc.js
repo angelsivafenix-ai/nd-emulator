@@ -2,7 +2,9 @@
    NDS Emulator - Sistema Game Boy Color / Game Boy (Demo)
    ===================================================================== */
 
-const GbcSystem = (() => {
+const GbcSystem = {};
+
+(() => {
   'use strict';
 
   let rom = null;

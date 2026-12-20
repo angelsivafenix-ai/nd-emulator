@@ -2,7 +2,9 @@
    NDS Emulator - Controles Touch (mobile)
    ===================================================================== */
 
-const Controls = (() => {
+const Controls = {};
+
+(() => {
   'use strict';
 
   const $layer = document.getElementById('touch-controls');

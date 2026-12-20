@@ -2,7 +2,9 @@
    NDS Emulator - Menu do Sistema com lista de ROMs e capas
    ===================================================================== */
 
-const Menu = (() => {
+const Menu = {};
+
+(() => {
   'use strict';
 
   const $icons = document.getElementById('menu-icons');

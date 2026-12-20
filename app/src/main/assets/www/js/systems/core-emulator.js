@@ -4,7 +4,9 @@
    Modo atual: 'demo' (telas de teste). Futuro: 'wasm' ou 'jni'.
    ===================================================================== */
 
-const EmulatorCore = (() => {
+const EmulatorCore = {};
+
+(() => {
   'use strict';
 
   // Modo atual: 'demo' | 'wasm' | 'jni'
