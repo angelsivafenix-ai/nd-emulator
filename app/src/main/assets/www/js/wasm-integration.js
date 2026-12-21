@@ -23,9 +23,10 @@ let detachers = [];        // funções de limpeza de input/listeners
 // cair no modo demo em silêncio.
 (async () => {
   try {
-    ({ VideoPlayer } = await import('./lib/melonds/js/player.js'));
-    ({ default: MgbaSDK } = await import('./lib/mgba/mgba.sdk.js'));
-    ({ default: Snes9xSDK } = await import('./lib/snes9x/snes9x.sdk.js'));
+    // ATENÇÃO: este módulo vive em js/ — o lib/ fica um nível ACIMA (../lib/)
+    ({ VideoPlayer } = await import('../lib/melonds/js/player.js'));
+    ({ default: MgbaSDK } = await import('../lib/mgba/mgba.sdk.js'));
+    ({ default: Snes9xSDK } = await import('../lib/snes9x/snes9x.sdk.js'));
     W.ready = true;
     console.log('[WasmIntegration] núcleos carregados: melonDS (NDS) + mGBA (GBA/GBC/GB) + Snes9x (SNES)');
   } catch (e) {
