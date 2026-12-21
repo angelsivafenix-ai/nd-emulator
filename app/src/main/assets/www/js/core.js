@@ -869,6 +869,33 @@ const Core = {};
       });
   };
 
+  // Combo SELECT+START (teclado ou gamepad BT) = pausar/retomar,
+  // padrão clássico de emuladores portáteis.
+  let _lastStart = 0, _lastSelect = 0;
+  function comboPause() {
+    _lastStart = 0; _lastSelect = 0;
+    if (state.running && window.WasmIntegration && window.WasmIntegration.isActive()) {
+      Core.togglePauseMenu();
+    } else if (state.running) {
+      Core.returnToMenu();
+    } else {
+      Core.openRomLoader();
+    }
+  }
+  window.addEventListener('keydown', (e) => {
+    const isStart = e.key === 'Enter' || e.key === 'GAMEPAD_START';
+    const isSelect = e.key === 'Shift' || e.key === 'GAMEPAD_SELECT';
+    if (!isStart && !isSelect) return;
+    const now = Date.now();
+    if (isStart) {
+      if (_lastSelect && now - _lastSelect < 450) comboPause();
+      _lastStart = now;
+    } else {
+      if (_lastStart && now - _lastStart < 450) comboPause();
+      _lastSelect = now;
+    }
+  });
+
   // Navegação do menu por D-pad/setas + ativação com A/Enter.
   // Funciona no menu principal E no menu de pausa (jogo pausado).
   // Cobre também os GAMEPAD_* que a MainActivity injeta do controle BT.

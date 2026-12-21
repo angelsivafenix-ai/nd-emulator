@@ -353,7 +353,7 @@ const Menu = {};
       const el = document.createElement('div');
       el.className = 'menu-icon save-slot';
       el.style.width = '160px';
-      el.style.height = '100px';
+      el.style.height = info && info.thumb ? '132px' : '100px';
       el.style.flexDirection = 'column';
       el.style.justifyContent = 'center';
       el.style.padding = '8px';
@@ -364,6 +364,7 @@ const Menu = {};
         const date = new Date(info.timestamp).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
         const size = info.size ? ` • ${(info.size / 1024).toFixed(0)} KB` : '';
         detail = `
+          ${info.thumb ? `<img src="${info.thumb}" alt="" style="width:100%; height:52px; object-fit:contain; background:#000; border-radius:3px; margin-bottom:4px; image-rendering:pixelated;">` : ''}
           <div style="font-size: 10px; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${info.romName || '?'}</div>
           <div style="font-size: 9px; color: #666; margin-top: 2px;">${date}${size}</div>
         `;

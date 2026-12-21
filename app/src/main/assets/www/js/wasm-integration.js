@@ -439,6 +439,47 @@ async function statePut(slot, bytes, meta) {
   });
 }
 
+function blobToDataURL(blob) {
+  return new Promise((resolve) => {
+    try {
+      const r = new FileReader();
+      r.onload = () => resolve(typeof r.result === 'string' ? r.result : null);
+      r.onerror = () => resolve(null);
+      r.readAsDataURL(blob);
+    } catch { resolve(null); }
+  });
+}
+
+/** Miniatura do frame atual do melonDS (JPEG pequeno, dataURL) — sem API no SDK. */
+function captureNdsThumbnail() {
+  try {
+    const f = ndsPlayer.getFrame();
+    if (!f || !f.width || !f.height) return null;
+    const img = new ImageData(f.width, f.height);
+    const src = new Uint32Array(f.data.buffer, f.data.byteOffset, f.data.byteLength >> 2);
+    const dst = new Uint32Array(img.data.buffer);
+    const strideWords = f.stride >> 2;
+    for (let y = 0; y < f.height; y++) {
+      const rowIn = y * strideWords, rowOut = y * f.width;
+      for (let x = 0; x < f.width; x++) {
+        dst[rowOut + x] = (src[rowIn + x] & 0x00ffffff) | 0xff000000;
+      }
+    }
+    const big = document.createElement('canvas');
+    big.width = f.width; big.height = f.height;
+    big.getContext('2d').putImageData(img, 0, 0);
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = Math.max(1, Math.round(128 * f.height / f.width));
+    const cx = c.getContext('2d');
+    cx.imageSmoothingEnabled = true;
+    cx.drawImage(big, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.6);
+  } catch (e) {
+    return null;
+  }
+}
+
 async function stateDel(slot) {
   const db = await openStatesDb();
   await new Promise((resolve, reject) => {
@@ -465,6 +506,7 @@ async function stateListAll() {
             romName: rec.romName || '?',
             timestamp: rec.timestamp || 0,
             size: rec.bytes ? rec.bytes.byteLength : 0,
+            thumb: rec.thumb || null,
           });
           cursor.continue();
         } else resolve(out);
@@ -473,6 +515,9 @@ async function stateListAll() {
     });
   } catch { return []; }
 }
+
+// (stateListAll retorna { slot, romName, timestamp, size, thumb } — o thumb
+//  é o dataURL salvo junto com o estado pelo saveState)
 
 /* ------------------------------------------------------------------ */
 /* API pública                                                         */
@@ -494,23 +539,29 @@ W.resume = () => {
   try { if (snesPlay) snesPlay.resume('menu'); } catch {}
 };
 
-/** Salva o estado no slot (1-4). Retorna true em sucesso. */
+/** Salva o estado no slot (1-4), com miniatura. Retorna true em sucesso. */
 W.saveState = async (slot) => {
   if (activeSystem === 'nds' && ndsPlayer) {
+    const thumb = captureNdsThumbnail();
     const bytes = await ndsPlayer.saves.saveState();
     if (!bytes || !bytes.length) throw new Error('Nada para salvar (jogo sem estado?)');
     await statePut(slot, bytes, {
       romName: currentRom ? currentRom.name : '?',
       timestamp: Date.now(),
+      thumb,
     });
     return true;
   }
   if (activeSystem === 'gba' && gbaPlay) {
-    await gbaPlay.states.save(slot - 1);
+    let thumb = null;
+    try { thumb = await gbaPlay.snapshot(); } catch (e) { /* sem miniatura */ }
+    await gbaPlay.states.save(slot - 1, thumb ? { thumbnail: thumb } : undefined);
     return true;
   }
   if (activeSystem === 'snes' && snesPlay) {
-    await snesPlay.states.save(slot - 1);
+    let thumb = null;
+    try { thumb = await snesPlay.snapshot(); } catch (e) { /* sem miniatura */ }
+    await snesPlay.states.save(slot - 1, thumb ? { thumbnail: thumb } : undefined);
     return true;
   }
   return false;
@@ -616,19 +667,19 @@ W.syncCheats = async (cheats) => {
   if (failures.length) throw new Error(failures.join(' | '));
 };
 
-/** Lista os slots: [{ slot, romName, timestamp, size }] */
+/** Lista os slots: [{ slot, romName, timestamp, size, thumb }] */
 W.listStates = async () => {
-  const play = (activeSystem === 'gba' && gbaPlay) || (activeSystem === 'snes' && snesPlay);
   if (activeSystem === 'nds') return stateListAll();
+  const play = (activeSystem === 'gba' && gbaPlay) || (activeSystem === 'snes' && snesPlay);
   if (play) {
-    return play.states.list()
-      .filter((s) => s.slot < 4)
-      .map((s) => ({
-        slot: s.slot + 1,
-        romName: currentRom ? currentRom.name : '?',
-        timestamp: s.savedAt || 0,
-        size: 0,
-      }));
+    const list = play.states.list().filter((s) => s.slot < 4);
+    return Promise.all(list.map(async (s) => ({
+      slot: s.slot + 1,
+      romName: currentRom ? currentRom.name : '?',
+      timestamp: s.savedAt || 0,
+      size: 0,
+      thumb: s.thumbnail ? await blobToDataURL(s.thumbnail) : null,
+    })));
   }
   return [];
 };
