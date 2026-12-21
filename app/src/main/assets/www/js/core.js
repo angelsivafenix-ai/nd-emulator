@@ -248,44 +248,53 @@ const Core = {};
     }
   };
 
+  // FPS real (a fórmula antiga, 1000/lastTime, sempre dava 0)
+  let _lastDt = 16.7;
+
   Core.loop = function (timestamp) {
-    if (!state.lastTime) state.lastTime = timestamp;
-    const dt = timestamp - state.lastTime;
-    state.lastTime = timestamp;
+    try {
+      if (!state.lastTime) state.lastTime = timestamp;
+      const dt = timestamp - state.lastTime;
+      state.lastTime = timestamp;
+      if (dt > 0 && dt < 1000) _lastDt = dt;
 
-    // Quando o núcleo real (WASM) está ativo, ELE desenha nas telas
-    // (via eventos de frame) — o loop demo não deve pintar por cima.
-    const wasmActive = !!(window.WasmIntegration && window.WasmIntegration.isActive());
+      // Quando o núcleo real (WASM) está ativo, ELE desenha nas telas
+      // (via eventos de frame) — o loop demo não deve pintar por cima.
+      const wasmActive = !!(window.WasmIntegration && window.WasmIntegration.isActive());
 
-    if (state.running) {
-      if (!wasmActive) {
-        if (EmulatorCore.isDemo()) {
-          // Modo demo: usa os sistemas ds.js, gba.js, gbc.js
-          const sysName = state.system + 'System';
-          if (window[sysName]) {
-            if (window[sysName].update) window[sysName].update(dt);
-            if (window[sysName].render) window[sysName].render(ctxTop, ctxBot);
+      if (state.running) {
+        if (!wasmActive) {
+          if (EmulatorCore.isDemo()) {
+            // Modo demo: usa os sistemas ds.js, gba.js, gbc.js
+            const sysName = state.system + 'System';
+            if (window[sysName]) {
+              if (window[sysName].update) window[sysName].update(dt);
+              if (window[sysName].render) window[sysName].render(ctxTop, ctxBot);
+            }
+          } else {
+            // Modo WASM/JNI antigo: usa o EmulatorCore
+            EmulatorCore.update(dt);
+            EmulatorCore.render(ctxTop, ctxBot);
           }
-        } else {
-          // Modo WASM/JNI antigo: usa o EmulatorCore
-          EmulatorCore.update(dt);
-          EmulatorCore.render(ctxTop, ctxBot);
         }
+      } else {
+        // Quando não está executando um jogo, desenhar tela de boas-vindas
+        if (ctxTop) drawWelcomeScreen(ctxTop);
+        if (ctxBot) drawWelcomeScreen(ctxBot);
       }
-    } else {
-      // Quando não está executando um jogo, desenhar tela de boas-vindas
-      if (ctxTop) drawWelcomeScreen(ctxTop);
-      if (ctxBot) drawWelcomeScreen(ctxBot);
-    }
 
-    // OSD e overlay de save states só no modo demo (o núcleo real
-    // preenche as telas inteiras; o menu de pausa cuida dos estados)
-    if (!wasmActive) {
-      drawOSD();
-      drawSaveStateOverlay();
-    }
+      // OSD e overlay de save states só no modo demo (o núcleo real
+      // preenche as telas inteiras; o menu de pausa cuida dos estados)
+      if (!wasmActive) {
+        drawOSD();
+        drawSaveStateOverlay();
+      }
 
-    state.frameCount++;
+      state.frameCount++;
+    } catch (e) {
+      // Um frame com erro NÃO pode matar o loop (telas congelariam)
+      console.error('Erro no loop:', e);
+    }
     requestAnimationFrame(Core.loop);
   };
 
@@ -293,7 +302,7 @@ const Core = {};
     if (!state.running || !ctxTop) return;
     const info = state.rom ? state.rom.info : {};
     const sysName = state.system ? state.system.toUpperCase() : '---';
-    const fps = Math.round(1000 / (state.lastTime || 16));
+    const fps = Math.round(1000 / _lastDt);
     drawScreen(ctxTop, (ctx) => {
       // Overlay discreto no canto da tela superior (apenas info, não afeta a emulação visual)
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -397,13 +406,17 @@ const Core = {};
           Core.hideLoading();
           console.error('Falha no núcleo WASM:', err);
           const sysName = state.system + 'System';
+          const detalhe = 'Erro ao carregar (' + (rom.type || '').toUpperCase() + '):\n' +
+            (err.message || err) +
+            '\n\nAbra 🩺 Diagnóstico no menu para ver o que pode ser.';
           if (window[sysName] && window[sysName].init) {
-            // Fallback demo (só existe para NDS/GBA/GBC)
+            // Fallback demo (só existe para NDS/GBA/GBC) — com aviso visível
             Core.updateMenuStatus('Erro no núcleo real (modo demo): ' + err.message);
             window[sysName].init(rom);
+            alert(detalhe + '\n\nRodando em MODO DEMO (telas de teste).');
           } else {
             // Sem demo para este sistema (ex: SNES): mostra o erro e volta ao menu
-            alert('Erro ao carregar o jogo:\n' + (err.message || err) + '\n\nVerifique se a ROM é válida.');
+            alert(detalhe);
             Core.returnToMenu();
           }
         });

@@ -84,7 +84,9 @@ const DsSystem = {};
       btns.forEach((b) => {
         ctx.fillStyle = b.color;
         ctx.beginPath();
-        ctx.roundRect(b.x, b.y, b.w, b.h, 8);
+        // roundRect exige Chrome 99+; fallback para WebViews antigos
+        if (ctx.roundRect) ctx.roundRect(b.x, b.y, b.w, b.h, 8);
+        else ctx.rect(b.x, b.y, b.w, b.h);
         ctx.fill();
         ctx.strokeStyle = '#000';
         ctx.lineWidth = 2;

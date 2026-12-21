@@ -7,17 +7,40 @@
     Expõe window.WasmIntegration para o core.js clássico usar.
     ===================================================================== */
 
-import { VideoPlayer } from './lib/melonds/js/player.js';
-import MgbaSDK from './lib/mgba/mgba.sdk.js';
-import Snes9xSDK from './lib/snes9x/snes9x.sdk.js';
+const W = window.WasmIntegration = { ready: false, loadError: null };
 
-const W = window.WasmIntegration = {};
-
+let VideoPlayer = null;    // player.js (melonDS) — importado dinamicamente
+let MgbaSDK = null;        // mgba.sdk.js
+let Snes9xSDK = null;      // snes9x.sdk.js
 let ndsPlayer = null;      // VideoPlayer (melonDS)
 let gbaPlay = null;        // MgbaPlay (mGBA)
 let snesPlay = null;       // Snes9xPlay (Snes9x)
 let activeSystem = null;   // 'nds' | 'gba' | 'snes'
 let detachers = [];        // funções de limpeza de input/listeners
+
+// Imports dinâmicos com diagnóstico visível: se um SDK falhar (arquivo
+// faltando, WebView antigo, etc.), o usuário vê o motivo em vez do app
+// cair no modo demo em silêncio.
+(async () => {
+  try {
+    ({ VideoPlayer } = await import('./lib/melonds/js/player.js'));
+    ({ default: MgbaSDK } = await import('./lib/mgba/mgba.sdk.js'));
+    ({ default: Snes9xSDK } = await import('./lib/snes9x/snes9x.sdk.js'));
+    W.ready = true;
+    console.log('[WasmIntegration] núcleos carregados: melonDS (NDS) + mGBA (GBA/GBC/GB) + Snes9x (SNES)');
+  } catch (e) {
+    W.loadError = (e && e.message) || String(e);
+    console.error('[WasmIntegration] FALHA ao carregar os núcleos WASM:', e);
+    try {
+      const t = document.getElementById('toast');
+      if (t) {
+        t.textContent = '⚠ Núcleos WASM não carregaram: ' + W.loadError + ' (veja 🩺 Diagnóstico no menu)';
+        t.style.opacity = '1';
+        setTimeout(() => { t.style.opacity = '0'; }, 10000);
+      }
+    } catch (e2) { /* toast opcional */ }
+  }
+})();
 
 /* ------------------------------------------------------------------ */
 /* Canvases das telas do app                                          */
@@ -209,6 +232,13 @@ function blitNdsFrame() {
 }
 
 async function startNds(rom) {
+  // O melonDS-WASM é compilado com pthreads: exige SharedArrayBuffer,
+  // que só existe em contexto cross-origin isolated (o AssetServer envia
+  // os headers COOP/COEP). Sem ele, o módulo aborta com erro críptico —
+  // melhor falhar aqui com mensagem clara.
+  if (typeof SharedArrayBuffer === 'undefined') {
+    throw new Error('SharedArrayBuffer indisponível neste WebView — o núcleo NDS (melonDS) não roda. Veja 🩺 Diagnóstico no menu.');
+  }
   const buffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
   const romBytes = new Uint8Array(buffer);
   const saveKey = 'nds:' + rom.name;
@@ -525,7 +555,7 @@ async function stateListAll() {
 
 W.ready = true;
 
-W.canHandle = (type) => type === 'nds' || type === 'gba' || type === 'gbc' || type === 'gb' || type === 'snes';
+W.canHandle = (type) => W.ready && (type === 'nds' || type === 'gba' || type === 'gbc' || type === 'gb' || type === 'snes');
 
 W.pause = () => {
   try { if (ndsPlayer) ndsPlayer.pause(); } catch {}
@@ -715,5 +745,3 @@ W.stop = async () => {
 };
 
 W.isActive = () => activeSystem !== null;
-
-console.log('[WasmIntegration] núcleos reais carregados: melonDS (NDS) + mGBA (GBA/GBC/GB) + Snes9x (SNES)');

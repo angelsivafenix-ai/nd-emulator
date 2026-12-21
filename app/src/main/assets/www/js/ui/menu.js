@@ -24,6 +24,7 @@ const Menu = {};
     { id: 'settings',  label: 'Configuracoes', emoji: '⚙️', action: () => Menu.showSettingsMenu() },
     { id: 'filemgr',   label: 'Gerenciador de Arquivos', emoji: '📁', action: () => Menu.showFileManager() },
     { id: 'core',      label: 'Núcleo de Emulação', emoji: '🔧', action: () => Menu.showCoreMenu() },
+    { id: 'diag',      label: 'Diagnóstico',   emoji: '🩺', action: () => Menu.showDiagnostics() },
     { id: 'alarm',     label: 'Alarme',       emoji: '⏰', action: () => alert('Alarme (demo)') },
     { id: 'user',      label: 'Usuario',      emoji: '👤', action: () => alert('Perfil (demo)') },
   ];
@@ -1036,6 +1037,55 @@ const Menu = {};
 
   Menu.onKeyDown = function (e) {
     if (e.key === 'Enter') Core.openRomLoader();
+  };
+
+  // ===== Diagnóstico: mostra o ambiente para depuração =====
+  Menu.showDiagnostics = function () {
+    if (!$icons) return;
+    $icons.innerHTML = '';
+
+    const w = window.WasmIntegration;
+    const core = window.Core;
+    const running = core && core.state && core.state.running;
+    const wasmOn = !!(w && w.isActive && w.isActive());
+    const coi = (typeof crossOriginIsolated !== 'undefined') ? crossOriginIsolated : null;
+
+    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const lines = [
+      ['Núcleos WASM', w ? (w.ready ? '✅ carregados' : '❌ ' + esc(w.loadError || 'erro desconhecido')) : '❌ módulo não carregou'],
+      ['crossOriginIsolated', coi === null ? '❓ API ausente' : (coi ? '✅ sim' : '❌ NÃO (melonDS/NDS não roda)')],
+      ['SharedArrayBuffer', (typeof SharedArrayBuffer !== 'undefined') ? '✅ sim' : '❌ não'],
+      ['WebAssembly', (typeof WebAssembly !== 'undefined') ? '✅ sim' : '❌ não'],
+      ['Núcleo real ativo', wasmOn ? '✅ ' + esc(core.state.system) : '— nenhum'],
+      ['Jogo em execução', running ? esc(core.state.rom ? core.state.rom.name : '?') : '—'],
+      ['Gamepads conectados', navigator.getGamepads ? String(navigator.getGamepads().filter(Boolean).length) : 'API indisponível'],
+      ['Tela', screen.width + 'x' + screen.height + ' @' + (window.devicePixelRatio || 1).toFixed(1) + 'x'],
+      ['User-Agent', esc(navigator.userAgent)],
+    ];
+
+    $icons.innerHTML += `
+      <div style="grid-column: 1 / -1; text-align:center; padding: 10px 16px 6px; font-size: 14px; font-weight: bold; color: #333;">
+        🩺 Diagnóstico
+      </div>
+    `;
+    const box = document.createElement('div');
+    box.style.cssText = 'grid-column: 1 / -1; background:#fff; border:1px solid #aaa; border-radius:6px; padding:10px 12px; max-height:44vh; overflow-y:auto; width:100%;';
+    box.innerHTML = lines.map(([k, v]) =>
+      `<div style="font-size:10px; margin-bottom:6px;"><b style="color:#0078d7;">${k}:</b> <span style="color:#333; word-break:break-all;">${v}</span></div>`
+    ).join('');
+    $icons.appendChild(box);
+
+    const back = document.createElement('div');
+    back.className = 'menu-icon';
+    back.style.gridColumn = '1 / -1';
+    back.style.textAlign = 'center';
+    back.style.padding = '12px';
+    back.innerHTML = '<div style="font-size:11px; color:#d00;">❌ Voltar</div>';
+    back.addEventListener('click', () => {
+      Menu.renderSystemIcons();
+      Menu.focusFirst();
+    });
+    $icons.appendChild(back);
   };
 
   // ===== Meus Jogos: pasta de ROMs (bridge Android + SAF) =====
