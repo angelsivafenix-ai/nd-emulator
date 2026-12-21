@@ -50,7 +50,6 @@ class MainActivity : AppCompatActivity() {
     private var assetServer: AssetServer? = null
 
     private val REQUEST_FILE_PICKER = 1001
-    private val REQUEST_STORAGE_PERMISSION = 1002
     private val REQUEST_OPEN_DOCUMENT_TREE = 1003
 
     // "Meus Jogos": pasta de ROMs escolhida pelo usuário (SAF, permissão persistente)
@@ -64,7 +63,7 @@ class MainActivity : AppCompatActivity() {
     // Configuração do repositório para update checker
     private val GITHUB_OWNER = "angelsivafenix-ai"
     private val GITHUB_REPO = "nd-emulator"
-    private val CURRENT_VERSION_NAME = "3.9.0"
+    private val CURRENT_VERSION_NAME = "3.9.1"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -173,8 +172,6 @@ class MainActivity : AppCompatActivity() {
         if (!loaded) {
             webView.loadUrl("file:///android_asset/www/index.html")
         }
-
-        requestStoragePermission()
 
         // Verifica atualizações após 2 segundos
         checkForUpdates()
@@ -405,42 +402,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openFilePicker() {
-        if (ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.READ_EXTERNAL_STORAGE
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestStoragePermission()
-            return
-        }
-
+        // SAF (ACTION_GET_CONTENT) NÃO precisa de permissão de armazenamento.
+        // (O gate antigo com READ_EXTERNAL_STORAGE quebrava o seletor no
+        // Android 13+, onde essa permissão não existe mais — sempre negada.)
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
             type = "*/*"
             addCategory(Intent.CATEGORY_OPENABLE)
         }
         startActivityForResult(Intent.createChooser(intent, "Selecionar ROM"), REQUEST_FILE_PICKER)
-    }
-
-    private fun requestStoragePermission() {
-        if (ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.READ_EXTERNAL_STORAGE
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE),
-                REQUEST_STORAGE_PERMISSION
-            )
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

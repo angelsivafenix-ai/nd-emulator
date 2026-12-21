@@ -2,8 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- Sem permissão de armazenamento: seleção de arquivos/pasta usa SAF,
+         que não requer permissões (READ/WRITE_EXTERNAL_STORAGE morreram
+         no Android 13+ e bloqueavam o seletor) -->
     <!-- Updater in-app: instala o APK baixado -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
