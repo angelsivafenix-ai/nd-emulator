@@ -270,6 +270,8 @@ async function startNds(rom) {
   ndsPlayer.start();
   ndsPlayer.unlockAudio();
   activeSystem = 'nds';
+  W.applyAudioSettings();
+  updateFfwdButton();
 
   // Reaplica cheats ativos do app (não derruba o jogo se um código falhar)
   try {
@@ -338,6 +340,8 @@ async function startSnes(rom) {
   });
 
   activeSystem = 'snes';
+  W.applyAudioSettings();
+  updateFfwdButton();
 }
 
 /* ------------------------------------------------------------------ */
@@ -392,6 +396,8 @@ async function startGba(rom) {
   });
 
   activeSystem = 'gba';
+  W.applyAudioSettings();
+  updateFfwdButton();
 }
 
 /* ------------------------------------------------------------------ */
@@ -538,6 +544,55 @@ W.deleteState = async (slot) => {
 /* ------------------------------------------------------------------ */
 
 W.cheatsSupported = () => activeSystem === 'nds';
+
+/* ------------------------------------------------------------------ */
+/* Áudio e velocidade (aplicados ao núcleo ativo)                     */
+/* ------------------------------------------------------------------ */
+
+W._volume = 1;
+
+W.setVolume = function (v) {
+  W._volume = Math.max(0, Math.min(1, v));
+  try { if (ndsPlayer) ndsPlayer.setVolume(W._volume); } catch (e) {}
+  try { if (gbaPlay) gbaPlay.settings.write('volume', W._volume); } catch (e) {}
+  try { if (snesPlay) snesPlay.settings.write('volume', W._volume); } catch (e) {}
+};
+
+W.setMuted = function (muted) {
+  try { if (ndsPlayer) ndsPlayer.setMuted(muted); } catch (e) {}
+  try { if (gbaPlay) gbaPlay.settings.write('volume', muted ? 0 : W._volume); } catch (e) {}
+  try { if (snesPlay) snesPlay.settings.write('volume', muted ? 0 : W._volume); } catch (e) {}
+};
+
+// Fast-forward: só o melonDS expõe controle de velocidade
+W.setSpeed = function (mult) {
+  try { if (activeSystem === 'nds' && ndsPlayer) ndsPlayer.setSpeed(mult); } catch (e) {}
+};
+W.speedSupported = () => activeSystem === 'nds';
+
+/** Aplica as configurações de áudio salvas (menu Configurações). */
+W.applyAudioSettings = function () {
+  try {
+    const s = JSON.parse(localStorage.getItem('nds_settings') || '{}');
+    const vol = typeof s.volume === 'number' ? s.volume / 100 : 1;
+    W._volume = vol;
+    if (s.audio === false) {
+      W.setMuted(true);
+    } else {
+      W.setMuted(false);
+      W.setVolume(vol);
+    }
+  } catch (e) { /* usa padrões */ }
+};
+
+// ⏩ Fast-forward: segure o botão (keydown/keyup via controls.js)
+window.addEventListener('keydown', (e) => { if (e.key === 'FASTFWD') W.setSpeed(2); });
+window.addEventListener('keyup', (e) => { if (e.key === 'FASTFWD') W.setSpeed(1); });
+
+function updateFfwdButton() {
+  const b = document.getElementById('ffwd-btn');
+  if (b) b.style.display = activeSystem === 'nds' ? '' : 'none';
+}
 
 /**
  * Sincroniza a lista de cheats do app com o núcleo: limpa os do core e

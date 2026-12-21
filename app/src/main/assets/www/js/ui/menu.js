@@ -689,8 +689,23 @@ const Menu = {};
   // ===== Configurações =====
   Menu.settings = {
     audio: true,
+    volume: 100,
     brightness: 100,
     touchSensitivity: 100
+  };
+
+  // Aplica o áudio salvo ao núcleo real ativo (se houver)
+  Menu.applyAudioSettings = function () {
+    try {
+      const w = window.WasmIntegration;
+      if (w && typeof w.isActive === 'function' && w.isActive()) {
+        if (typeof w.setMuted === 'function') w.setMuted(!Menu.settings.audio);
+        if (Menu.settings.audio && typeof w.setVolume === 'function') {
+          const vol = typeof Menu.settings.volume === 'number' ? Menu.settings.volume : 100;
+          w.setVolume(vol / 100);
+        }
+      }
+    } catch (e) { /* silencioso */ }
   };
 
   Menu.loadSettings = function () {
@@ -739,6 +754,17 @@ const Menu = {};
       </div>
     `;
 
+    // Volume
+    const vol = typeof Menu.settings.volume === 'number' ? Menu.settings.volume : 100;
+    $icons.innerHTML += `
+      <div class="menu-icon setting-item" style="width:100%; height:80px; flex-direction:column; justify-content:center; align-items:center; padding:0 16px;">
+        <div style="font-size:12px; font-weight:bold; color:#333; margin-bottom:8px;">
+          Volume: <span id="setting-volume-out" style="color:#0078d7;">${vol}</span>%
+        </div>
+        <input type="range" id="setting-volume" min="0" max="100" value="${vol}" style="width:70%;" />
+      </div>
+    `;
+
     // Brilho
     $icons.innerHTML += `
       <div class="menu-icon setting-item" style="width:100%; height:90px; flex-direction:column; justify-content:center; align-items:center; padding:0 16px;">
@@ -776,7 +802,19 @@ const Menu = {};
         audioBtn.addEventListener('click', () => {
           Menu.settings.audio = !Menu.settings.audio;
           Menu.saveSettings();
+          Menu.applyAudioSettings(); // aplica ao núcleo real na hora
           Menu.showSettingsMenu();
+        });
+      }
+
+      const volInput = document.getElementById('setting-volume');
+      if (volInput) {
+        volInput.addEventListener('input', (e) => {
+          Menu.settings.volume = parseInt(e.target.value, 10);
+          const out = document.getElementById('setting-volume-out');
+          if (out) out.textContent = e.target.value;
+          Menu.saveSettings();
+          Menu.applyAudioSettings();
         });
       }
 
