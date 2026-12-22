@@ -64,7 +64,7 @@ class MainActivity : AppCompatActivity() {
     // Configuração do repositório para update checker
     private val GITHUB_OWNER = "angelsivafenix-ai"
     private val GITHUB_REPO = "nd-emulator"
-    private val CURRENT_VERSION_NAME = "3.11.1"
+    private val CURRENT_VERSION_NAME = "3.11.2"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -136,15 +136,27 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
 
-            // Sem estes handlers, alert()/confirm() do JS somem silenciosamente
+            // Sem estes handlers, alert()/confirm() do JS somem silenciosamente.
+            // Mensagem rolável + selecionável + botão Copiar (pra mandar o erro).
             override fun onJsAlert(
                 view: WebView?, url: String?, message: String?, result: JsResult?
             ): Boolean {
                 result?.confirm()
+                val tv = android.widget.TextView(this@MainActivity).apply {
+                    text = message
+                    setPadding(48, 24, 48, 12)
+                    setTextIsSelectable(true)
+                }
+                val scroll = android.widget.ScrollView(this@MainActivity).apply { addView(tv) }
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Aviso")
-                    .setMessage(message)
+                    .setView(scroll)
                     .setPositiveButton("OK", null)
+                    .setNeutralButton("Copiar") { _, _ ->
+                        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("aviso", message ?: ""))
+                        Toast.makeText(this@MainActivity, "Mensagem copiada ✓", Toast.LENGTH_SHORT).show()
+                    }
                     .show()
                 return true
             }

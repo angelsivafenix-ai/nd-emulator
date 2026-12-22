@@ -119,15 +119,45 @@ const RomLoader = {};
       return { name, buffer, type, info };
     }
 
+    // --- Extensões diretas (.nds/.gba/.gbc/.gb) ---
+    // Antes de qualquer sniff por magic bytes: o sniff do NDS (bytes 0x0C-0x14)
+    // podia capturar .gb/.gbc cujos bytes contivessem ASCII ali → ROM de Game Boy
+    // classificado como NDS → rejeitada com rc=-3 pelo melonDS.
+    if (ext === 'nds') {
+      type = 'nds';
+      info.title = decodeTitle(buffer.slice(0x0C, 0x10)) || 'NDS Game';
+      info.code = decodeTitle(buffer.slice(0x10, 0x14)) || '----';
+      info.region = detectRegion(info.code);
+      info.type = 'nds';
+      return { name, buffer, type, info };
+    }
+    if (ext === 'gba') {
+      type = 'gba';
+      info.title = decodeTitle(buffer.slice(0xA0, 0xAC)) || 'GBA Game';
+      info.code = decodeTitle(buffer.slice(0xAC, 0xB0)) || '----';
+      info.region = detectRegion(info.code);
+      info.type = 'gba';
+      return { name, buffer, type, info };
+    }
+    if (ext === 'gbc' || ext === 'gb') {
+      const cgbFlag = buffer[0x143] !== undefined ? buffer[0x143] : 0;
+      type = (cgbFlag === 0x80 || cgbFlag === 0xC0 || ext === 'gbc') ? 'gbc' : 'gb';
+      info.title = decodeTitle(buffer.slice(0x134, 0x144)).trim() || 'GB/GBC Game';
+      info.code = decodeTitle(buffer.slice(0x13E, 0x142)) || '----';
+      info.region = detectRegion(info.code);
+      info.type = type;
+      info.isColor = cgbFlag === 0x80 || cgbFlag === 0xC0;
+      return { name, buffer, type, info };
+    }
+
+    // --- Magic bytes (fallback só p/ arquivos sem extensão confiável) ---
     // --- Nintendo DS ---
-    // Magic bytes "SCDS" ou "SCCL" no offset 0x00 de alguns headers;
-    // mais confiável: offset 0x0C geralmente contém "Nintendo" em ROMs comerciais
-    if (ext === 'nds' || buffer.length > 0x150) {
+    if (buffer.length > 0x150) {
       const titleBytes = buffer.slice(0x0C, 0x10);
       const title = decodeTitle(titleBytes);
       const codeBytes = buffer.slice(0x10, 0x14);
       const code = decodeTitle(codeBytes);
-      if (title || code || ext === 'nds') {
+      if (title || code) {
         type = 'nds';
         info.title = title || 'NDS Game';
         info.code = code || '----';
@@ -139,10 +169,10 @@ const RomLoader = {};
 
     // --- Game Boy Advance ---
     // Magic: offset 0x00C0 tem "Nintendo" (logo Nintendo) na maioria das ROMs GBA
-    if (ext === 'gba' || buffer.length >= 0x100) {
+    if (buffer.length >= 0x100) {
       const nintendoLogo = buffer.slice(0xC0, 0xC0 + 12);
       const logoStr = decodeTitle(nintendoLogo);
-      if (logoStr.includes('Nintendo') || ext === 'gba') {
+      if (logoStr.includes('Nintendo')) {
         type = 'gba';
         const titleBytes = buffer.slice(0xA0, 0xA0 + 12);
         info.title = decodeTitle(titleBytes) || 'GBA Game';
@@ -155,11 +185,11 @@ const RomLoader = {};
 
     // --- Game Boy Color / Game Boy ---
     // GBC: offset 0x143 = 0x80 (flag CGB) ou 0xC0; GB: 0x80 ou 0x00
-    if (ext === 'gbc' || ext === 'gb' || buffer.length >= 0x150) {
+    if (buffer.length >= 0x150) {
       const cgbFlag = buffer[0x143] !== undefined ? buffer[0x143] : 0;
       const titleBytes = buffer.slice(0x134, 0x134 + 16);
       const title = decodeTitle(titleBytes).trim() || 'GB/GBC Game';
-      type = (cgbFlag === 0x80 || cgbFlag === 0xC0 || ext === 'gbc') ? 'gbc' : 'gb';
+      type = (cgbFlag === 0x80 || cgbFlag === 0xC0) ? 'gbc' : 'gb';
       info.title = title;
       info.code = decodeTitle(buffer.slice(0x13E, 0x13E + 4)) || '----';
       info.region = detectRegion(info.code);
