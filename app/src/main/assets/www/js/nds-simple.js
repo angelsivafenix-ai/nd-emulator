@@ -44,13 +44,24 @@ export async function createSimpleNds(opts) {
     onFrame = null, onSave = null, onStatus = () => {}, verbose = false,
   } = opts;
 
+  // Logs do núcleo (últimas mensagens) — inclusos em erros pra depuração
+  // remota: o usuário não vê o console, então o motivo vai no alert.
+  const coreLogs = [];
+  const recordLog = (lvl, t) => {
+    const s = String(t);
+    coreLogs.push(`[${lvl}] ${s}`);
+    if (coreLogs.length > 12) coreLogs.shift();
+    onStatus({ level: lvl, text: s });
+  };
+  const logsSuffix = () => (coreLogs.length ? '\n\nLog do núcleo:\n' + coreLogs.join('\n') : '');
+
   const { default: createModule } = await import(moduleUrl);
   const M = await createModule({
-    print: (t) => onStatus({ level: 'info', text: String(t) }),
-    printErr: (t) => onStatus({ level: 'err', text: String(t) }),
+    print: (t) => recordLog('info', t),
+    printErr: (t) => recordLog('err', t),
   });
 
-  if (M._mds_create(verbose ? 1 : 0) !== 0) throw new Error('mds_create failed');
+  if (M._mds_create(verbose ? 1 : 0) !== 0) throw new Error('mds_create failed' + logsSuffix());
 
   // Ponteiros de parâmetros de saída e buffer de áudio
   const wPtr = M._malloc(4), hPtr = M._malloc(4), sPtr = M._malloc(4);
@@ -72,7 +83,15 @@ export async function createSimpleNds(opts) {
     const rc = M._mds_load_rom(rp, romBytes.length, sp, sp ? saveBytes.length : 0);
     if (sp) M._free(sp);
     M._free(rp);
-    if (rc !== 0) throw new Error('mds_load_rom falhou (rc=' + rc + ') — ROM inválida?');
+    if (rc !== 0) {
+      throw new Error(
+        'mds_load_rom falhou (rc=' + rc + ') — o núcleo rejeitou a imagem da ROM.\n' +
+        'Causas comuns: download corrompido/incompleto, arquivo que não é um cartucho NDS válido, ' +
+        'ou formato especial não suportado.\n' +
+        'Tamanho lido: ' + (romBytes.length / 1048576).toFixed(2) + ' MB.' +
+        logsSuffix()
+      );
+    }
   }
 
   /* ---------------- Áudio: chunks via AudioBufferSourceNode ---------------- */

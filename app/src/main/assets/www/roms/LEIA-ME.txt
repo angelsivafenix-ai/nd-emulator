@@ -1,0 +1,8 @@
+ROMs de teste incluídas no app:
+
+teste-nds.nds — "normalmappingds" (normal mapping demo para Nintendo DS)
+  por rmn20 — Domínio Público (CC0 1.0 Universal)
+  Fonte: https://github.com/rmn20/normalmappingds
+  Uso: verifica que a emulação NDS funciona no aparelho sem precisar de ROM própria.
+
+Nenhuma ROM comercial está incluída neste app.

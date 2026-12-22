@@ -25,6 +25,11 @@ const Menu = {};
     { id: 'filemgr',   label: 'Gerenciador de Arquivos', emoji: '📁', action: () => Menu.showFileManager() },
     { id: 'core',      label: 'Núcleo de Emulação', emoji: '🔧', action: () => Menu.showCoreMenu() },
     { id: 'diag',      label: 'Diagnóstico',   emoji: '🩺', action: () => Menu.showDiagnostics() },
+    { id: 'testnds',   label: 'Teste NDS',     emoji: '🧪', action: () => {
+        document.getElementById('system-menu').classList.add('hidden');
+        Core.toast('ROM de teste CC0: normalmappingds (rmn20)');
+        Core.loadRomFromName('teste-nds.nds');
+      } },
     { id: 'alarm',     label: 'Alarme',       emoji: '⏰', action: () => alert('Alarme (demo)') },
     { id: 'user',      label: 'Usuario',      emoji: '👤', action: () => alert('Perfil (demo)') },
   ];
