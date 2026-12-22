@@ -97,6 +97,73 @@ build_melonds() {
 }
 
 # =============================================================================
+#  melonDS SEM THREADS (NDS para WebViews sem SharedArrayBuffer — o Android
+#  WebView não expõe SAB). Mesmo núcleo, build sem pthreads + driver JS na
+#  thread principal (js/nds-simple.js), sem Worker/SAB. Instala em
+#  assets/www/lib/melonds-nt/.
+# =============================================================================
+build_melonds_nt() {
+  echo ""
+  echo "=============================================="
+  echo "  melonDS DS (sem threads) -> WASM"
+  echo "=============================================="
+  local SRC="$WORK/melonds-wasm"
+  if [ ! -d "$SRC/.git" ]; then
+    git clone --recurse-submodules https://github.com/soyangelromero/melonds-wasm.git "$SRC"
+  fi
+  cd "$SRC"
+
+  # Configura build sem pthreads (renderer sem threads também)
+  emcmake cmake -S third_party/melonds-ds -B build/melonds-nt \
+    -DCMAKE_BUILD_TYPE=Release -UHAVE_MMAP -UHAVE_MMAN \
+    -DCMAKE_C_FLAGS="-msimd128 -matomics -mbulk-memory -fwasm-exceptions" \
+    -DCMAKE_CXX_FLAGS="-msimd128 -matomics -mbulk-memory -fwasm-exceptions" \
+    -DMELONDSDS_STATIC=ON \
+    -DENABLE_JIT=OFF -DENABLE_OPENGL=OFF -DENABLE_COMPUTE_RENDERER=OFF \
+    -DENABLE_NETWORKING=OFF -DENABLE_DYNAMIC=OFF -DENABLE_EGL=OFF \
+    -DENABLE_THREADED_RENDERER=OFF \
+    -DTRACY_ENABLE=OFF -DBUILD_AS_SHARED_LIBRARY=OFF -DBUILD_TESTING=OFF \
+    -DENABLE_LTO=OFF -DENABLE_LTO_RELEASE=OFF
+
+  # Patches de include p/ libc++ novo (emsdk >= 7) — mesma lista do build threaded
+  local MSRC="build/melonds-nt/_deps/melonds-src/src"
+  for f in FreeBIOS CP15 DSi DSi_SD GBACart GPU GPU_OpenGL NDSCart NDS SPI_Firmware Utils Wifi; do
+    grep -q '#include <algorithm>' "$MSRC/$f.cpp" 2>/dev/null || \
+      sed -i '0,/#include/s;//#include <algorithm>\n#include/' "$MSRC/$f.cpp"
+  done
+  for f in Savestate SPU; do
+    grep -q '#include <cstdlib>' "$MSRC/$f.cpp" 2>/dev/null || \
+      sed -i '0,/#include/s;//#include <cstdlib>\n#include/' "$MSRC/$f.cpp"
+  done
+  echo "✅ patches de include aplicados"
+
+  cmake --build build/melonds-nt --target melondsds_libretro -j"$(nproc)"
+
+  # Linka o host sem pthreads -> dist/melonds-nt/melonds.js + .wasm
+  local EXTRA_ARCHIVES
+  EXTRA_ARCHIVES="$(find build/melonds-nt -name '*.a' ! -name 'melondsds_libretro.a' ! -path '*_CMakeLTOTest*' -print | tr '\n' ' ')"
+  local EXPORTS="_mds_create,_mds_destroy,_mds_set_option,_mds_write_system_file,_mds_load_rom,_mds_run_frame,_mds_get_frame,_mds_copy_frame,_mds_get_frame_serial,_mds_get_frame_rotation,_mds_get_geometry_serial,_mds_get_geometry,_mds_get_fps,_mds_get_sample_rate,_mds_get_frame_count,_mds_get_duplicated_frames,_mds_get_audio,_mds_get_audio_available,_mds_flush_audio,_mds_get_audio_frames_total,_mds_get_audio_overruns,_mds_get_audio_underruns,_mds_get_audio_batches,_mds_get_audio_singles,_mds_set_key_mask,_mds_set_pointer,_mds_get_input_queries,_mds_get_core_abi,_mds_get_save_status,_mds_get_save,_mds_set_save,_mds_poll_save,_mds_save_state,_mds_load_state,_mds_cheat_set,_mds_cheat_clear,_mds_cheat_count,_mds_cheat_slot,_mds_cheat_enabled,_mds_ram_data,_mds_ram_size,_mds_heap_used,_malloc,_free"
+  mkdir -p dist/melonds-nt
+  em++ core/host/host.cpp core/host/saves.cpp core/host/cheats.cpp \
+    -Ibuild/melonds-nt/_deps/libretro-common-src/include \
+    -O2 -msimd128 -matomics -mbulk-memory -fwasm-exceptions \
+    "-sMODULARIZE=1" "-sEXPORT_ES6=1" "-sENVIRONMENT=node,web,worker" \
+    "-sALLOW_MEMORY_GROWTH=1" "-sINITIAL_MEMORY=268435456" "-sMAXIMUM_MEMORY=2147483648" \
+    "-sSTACK_SIZE=1048576" \
+    "-sEXPORTED_FUNCTIONS=$EXPORTS" \
+    "-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP16,HEAPU32,HEAPF32" \
+    -o dist/melonds-nt/melonds.js \
+    -Wl,--start-group build/melonds-nt/src/libretro/melondsds_libretro.a $EXTRA_ARCHIVES -Wl,--end-group
+
+  # Instala no app
+  rm -rf "$WWW_DIR/lib/melonds-nt"
+  mkdir -p "$WWW_DIR/lib/melonds-nt"
+  cp dist/melonds-nt/melonds.js dist/melonds-nt/melonds.wasm "$WWW_DIR/lib/melonds-nt/"
+  echo "✅ melonDS (sem threads) instalado em assets/www/lib/melonds-nt/"
+  ls -lh "$WWW_DIR/lib/melonds-nt/melonds.wasm"
+}
+
+# =============================================================================
 #  mGBA (GBA/GBC/GB) — port: https://github.com/wasm-gaming/mGBA-wasm
 # =============================================================================
 build_mgba() {
@@ -157,11 +224,12 @@ build_snes9x() {
 }
 
 case "$TARGET" in
-  melonds) build_melonds ;;
-  mgba)    build_mgba ;;
-  snes9x)  build_snes9x ;;
-  all)     build_melonds; build_mgba; build_snes9x ;;
-  *) echo "Alvo desconhecido: $TARGET (use: melonds | mgba | snes9x | all)"; exit 2 ;;
+  melonds)    build_melonds ;;
+  melonds-nt) build_melonds_nt ;;
+  mgba)       build_mgba ;;
+  snes9x)     build_snes9x ;;
+  all)        build_melonds; build_melonds_nt; build_mgba; build_snes9x ;;
+  *) echo "Alvo desconhecido: $TARGET (use: melonds | melonds-nt | mgba | snes9x | all)"; exit 2 ;;
 esac
 
 echo ""

@@ -12,7 +12,8 @@ const W = window.WasmIntegration = { ready: false, loadError: null };
 let VideoPlayer = null;    // player.js (melonDS) — importado dinamicamente
 let MgbaSDK = null;        // mgba.sdk.js
 let Snes9xSDK = null;      // snes9x.sdk.js
-let ndsPlayer = null;      // VideoPlayer (melonDS)
+let ndsPlayer = null;      // VideoPlayer (melonDS, threads — exige SAB)
+let ndsSimple = null;      // driver sem threads (melonds-nt) — WebViews sem SAB
 let gbaPlay = null;        // MgbaPlay (mGBA)
 let snesPlay = null;       // Snes9xPlay (Snes9x)
 let activeSystem = null;   // 'nds' | 'gba' | 'snes'
@@ -185,6 +186,10 @@ function blitNdsFrame() {
   if (!ndsPlayer) return;
   const f = ndsPlayer.getFrame();
   if (!f) return;
+  blitNdsFrameData(f);
+}
+
+function blitNdsFrameData(f) {
   const topCanvas = ensureScreenCanvas('top');
   const botCanvas = ensureScreenCanvas('bottom');
   if (!topCanvas || !botCanvas) return;
@@ -232,21 +237,78 @@ function blitNdsFrame() {
   botCtx.putImageData(botImageData, 0, 0);
 }
 
-async function startNds(rom) {
-  // O melonDS-WASM é compilado com pthreads: exige SharedArrayBuffer,
-  // que só existe em contexto cross-origin isolated (o AssetServer envia
-  // os headers COOP/COEP). Sem ele, o módulo aborta com erro críptico —
-  // melhor falhar aqui com mensagem clara.
-  if (typeof SharedArrayBuffer === 'undefined') {
-    throw new Error(
-      'SharedArrayBuffer indisponível neste WebView — o núcleo NDS (melonDS) precisa dele (threads). ' +
-      'Tente: Play Store → atualizar "Android System WebView" (e o Chrome) → reabra o app. ' +
-      'Jogos de GBA/GBC/GB e SNES rodam SEM essa exigência.'
-    );
+/* ------------------------------------------------------------------ */
+/* NDS sem threads: driver simples (main thread, sem SAB)              */
+/* ------------------------------------------------------------------ */
+
+async function startNdsSimple(romBytes, saveKey) {
+  const { createSimpleNds } = await import('./nds-simple.js');
+  const saved = await saveGet(saveKey);
+  const simple = await createSimpleNds({
+    moduleUrl: new URL('../lib/melonds-nt/melonds.js', import.meta.url).href,
+    romBytes,
+    saveBytes: saved,
+    onFrame: (f) => { try { blitNdsFrameData(f); } catch { /* frame inválido */ } },
+    onSave: (bytes) => { savePut(saveKey, bytes); },
+    onStatus: (m) => { if (m.level === 'err') console.warn('[melonDS-nt]', m.text); },
+  });
+  ndsSimple = simple;
+  activeSystem = 'nds';
+
+  // Input: teclas do app (touch + gamepad BT via MainActivity)
+  const pressed = new Set();
+  const sendButton = (name, down) => {
+    if (!ndsSimple) return;
+    if (down && !pressed.has(name)) { pressed.add(name); ndsSimple.setButton(name, true); }
+    if (!down && pressed.has(name)) { pressed.delete(name); ndsSimple.setButton(name, false); }
+  };
+  const onKeyDown = (e) => {
+    const b = NDS_KEYMAP[e.key];
+    if (b) { sendButton(b, true); if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault(); }
+  };
+  const onKeyUp = (e) => {
+    const b = NDS_KEYMAP[e.key];
+    if (b) sendButton(b, false);
+  };
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  detachers.push(() => {
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+  });
+
+  detachers.push(simple.attachGamepad());
+  const botCanvas = ensureScreenCanvas('bottom');
+  if (botCanvas) detachers.push(simple.attachPointer(botCanvas));
+
+  simple.start();
+  simple.unlockAudio();
+  W.applyAudioSettings();
+  updateFfwdButton();
+
+  // Reaplica cheats ativos do app
+  try {
+    const cheats = (window.Core && window.Core.getCheats) ? window.Core.getCheats() : [];
+    if (cheats.some((c) => c.enabled)) {
+      await W.syncCheats(cheats);
+    }
+  } catch (e) {
+    console.warn('[WasmIntegration] falha ao reaplicar cheats:', e.message);
   }
+}
+
+async function startNds(rom) {
   const buffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
   const romBytes = new Uint8Array(buffer);
   const saveKey = 'nds:' + rom.name;
+
+  // WebView sem SharedArrayBuffer (o Android WebView não expõe, mesmo
+  // atualizado): usa o driver SEM threads (build melonds-nt, thread
+  // principal, sem Worker/SAB). O caminho com threads continua abaixo.
+  if (typeof SharedArrayBuffer === 'undefined') {
+    await startNdsSimple(romBytes, saveKey);
+    return;
+  }
 
   // Canvas oculto onde o player renderiza (nós fatiamos o frame nas 2 telas)
   const host = document.createElement('div');
@@ -564,21 +626,24 @@ W.canHandle = (type) => W.ready && (type === 'nds' || type === 'gba' || type ===
 
 W.pause = () => {
   try { if (ndsPlayer) ndsPlayer.pause(); } catch {}
+  try { if (ndsSimple) ndsSimple.pause(); } catch {}
   try { if (gbaPlay) gbaPlay.pause('menu'); } catch {}
   try { if (snesPlay) snesPlay.pause('menu'); } catch {}
 };
 
 W.resume = () => {
   try { if (ndsPlayer) ndsPlayer.resume(); } catch {}
+  try { if (ndsSimple) ndsSimple.resume(); } catch {}
   try { if (gbaPlay) gbaPlay.resume('menu'); } catch {}
   try { if (snesPlay) snesPlay.resume('menu'); } catch {}
 };
 
 /** Salva o estado no slot (1-4), com miniatura. Retorna true em sucesso. */
 W.saveState = async (slot) => {
-  if (activeSystem === 'nds' && ndsPlayer) {
+  const nds = ndsPlayer || ndsSimple;
+  if (activeSystem === 'nds' && nds) {
     const thumb = captureNdsThumbnail();
-    const bytes = await ndsPlayer.saves.saveState();
+    const bytes = await nds.saves.saveState();
     if (!bytes || !bytes.length) throw new Error('Nada para salvar (jogo sem estado?)');
     await statePut(slot, bytes, {
       romName: currentRom ? currentRom.name : '?',
@@ -604,10 +669,11 @@ W.saveState = async (slot) => {
 
 /** Carrega o estado do slot (1-4). Retorna true se carregou. */
 W.loadState = async (slot) => {
-  if (activeSystem === 'nds' && ndsPlayer) {
+  const nds = ndsPlayer || ndsSimple;
+  if (activeSystem === 'nds' && nds) {
     const rec = await stateGet(slot);
     if (!rec) return false;
-    await ndsPlayer.saves.loadState(rec.bytes);
+    await nds.saves.loadState(rec.bytes);
     return true;
   }
   if (activeSystem === 'gba' && gbaPlay) {
@@ -640,12 +706,14 @@ W._volume = 1;
 W.setVolume = function (v) {
   W._volume = Math.max(0, Math.min(1, v));
   try { if (ndsPlayer) ndsPlayer.setVolume(W._volume); } catch (e) {}
+  try { if (ndsSimple) ndsSimple.setVolume(W._volume); } catch (e) {}
   try { if (gbaPlay) gbaPlay.settings.write('volume', W._volume); } catch (e) {}
   try { if (snesPlay) snesPlay.settings.write('volume', W._volume); } catch (e) {}
 };
 
 W.setMuted = function (muted) {
   try { if (ndsPlayer) ndsPlayer.setMuted(muted); } catch (e) {}
+  try { if (ndsSimple) ndsSimple.setMuted(muted); } catch (e) {}
   try { if (gbaPlay) gbaPlay.settings.write('volume', muted ? 0 : W._volume); } catch (e) {}
   try { if (snesPlay) snesPlay.settings.write('volume', muted ? 0 : W._volume); } catch (e) {}
 };
@@ -671,13 +739,14 @@ W.applyAudioSettings = function () {
   } catch (e) { /* usa padrões */ }
 };
 
-// ⏩ Fast-forward: segure o botão (keydown/keyup via controls.js)
+// ⏩ Fast-forward: segure o botão (keydown/keyup via controls.js).
+// Só no caminho com threads (o driver simples não tem controle de velocidade).
 window.addEventListener('keydown', (e) => { if (e.key === 'FASTFWD') W.setSpeed(2); });
 window.addEventListener('keyup', (e) => { if (e.key === 'FASTFWD') W.setSpeed(1); });
 
 function updateFfwdButton() {
   const b = document.getElementById('ffwd-btn');
-  if (b) b.style.display = activeSystem === 'nds' ? '' : 'none';
+  if (b) b.style.display = (activeSystem === 'nds' && ndsPlayer) ? '' : 'none';
 }
 
 /**
@@ -686,14 +755,15 @@ function updateFfwdButton() {
  * o uint32 que o core exige). Códigos inválidos viram erro agregado.
  */
 W.syncCheats = async (cheats) => {
-  if (activeSystem !== 'nds' || !ndsPlayer) return;
-  await ndsPlayer.clearCheats();
+  const nds = ndsPlayer || ndsSimple;
+  if (activeSystem !== 'nds' || !nds) return;
+  await nds.clearCheats();
   const failures = [];
   let slot = 0;
   for (const c of cheats || []) {
     if (!c || !c.enabled || !c.code) continue;
     try {
-      await ndsPlayer.setCheat(slot, true, c.code);
+      await nds.setCheat(slot, true, c.code);
       slot++;
     } catch (e) {
       failures.push(`${c.name}: ${(e && e.message) || e}`);
@@ -736,6 +806,8 @@ W.stop = async () => {
   detachers = [];
   try { if (ndsPlayer) await ndsPlayer.dispose(); } catch {}
   ndsPlayer = null;
+  try { if (ndsSimple) ndsSimple.dispose(); } catch {}
+  ndsSimple = null;
   try { if (gbaPlay) await gbaPlay.destroy(); } catch {}
   gbaPlay = null;
   try { if (snesPlay) await snesPlay.destroy(); } catch {}
