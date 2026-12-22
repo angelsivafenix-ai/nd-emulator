@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.Settings
@@ -63,7 +64,7 @@ class MainActivity : AppCompatActivity() {
     // Configuração do repositório para update checker
     private val GITHUB_OWNER = "angelsivafenix-ai"
     private val GITHUB_REPO = "nd-emulator"
-    private val CURRENT_VERSION_NAME = "3.10.1"
+    private val CURRENT_VERSION_NAME = "3.10.2"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -558,6 +559,20 @@ class MainActivity : AppCompatActivity() {
             synchronized(this@MainActivity) {
                 pendingRomUri = if (index in romList.indices) romList[index].second else null
             }
+        }
+
+        /** Versões reais do Android e do WebView (o UA enviado ao JS é mascarado). */
+        @JavascriptInterface
+        fun webViewInfo(): String {
+            val androidVer = Build.VERSION.RELEASE ?: "?"
+            val wvVer = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    WebView.getCurrentWebViewPackage()?.versionName ?: "?"
+                } else "?"
+            } catch (e: Exception) {
+                "?"
+            }
+            return "Android $androidVer / WebView $wvVer"
         }
     }
 

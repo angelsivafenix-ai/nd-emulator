@@ -238,7 +238,11 @@ async function startNds(rom) {
   // os headers COOP/COEP). Sem ele, o módulo aborta com erro críptico —
   // melhor falhar aqui com mensagem clara.
   if (typeof SharedArrayBuffer === 'undefined') {
-    throw new Error('SharedArrayBuffer indisponível neste WebView — o núcleo NDS (melonDS) não roda. Veja 🩺 Diagnóstico no menu.');
+    throw new Error(
+      'SharedArrayBuffer indisponível neste WebView — o núcleo NDS (melonDS) precisa dele (threads). ' +
+      'Tente: Play Store → atualizar "Android System WebView" (e o Chrome) → reabra o app. ' +
+      'Jogos de GBA/GBC/GB e SNES rodam SEM essa exigência.'
+    );
   }
   const buffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
   const romBytes = new Uint8Array(buffer);

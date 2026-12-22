@@ -1060,6 +1060,7 @@ const Menu = {};
       ['Jogo em execução', running ? esc(core.state.rom ? core.state.rom.name : '?') : '—'],
       ['Gamepads conectados', navigator.getGamepads ? String(navigator.getGamepads().filter(Boolean).length) : 'API indisponível'],
       ['Tela', screen.width + 'x' + screen.height + ' @' + (window.devicePixelRatio || 1).toFixed(1) + 'x'],
+      ['App nativo', (window.Android && window.Android.webViewInfo) ? esc(window.Android.webViewInfo()) : '— (web)'],
       ['User-Agent', esc(navigator.userAgent)],
     ];
 
