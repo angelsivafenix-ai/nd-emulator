@@ -119,6 +119,22 @@ const RomLoader = {};
       return { name, buffer, type, info };
     }
 
+    // --- Formatos NÃO suportados: falha clara em vez de o sniff de magic
+    // bytes classificar errado (ex: .nes virava "GB" e o mGBA tentava
+    // dar boot na imagem NES como se fosse lixo) ---
+    const UNSUPPORTED_EXTS = {
+      nes: 'Nintendo NES', fds: 'Famicom Disk System', unf: 'NES (Universal)',
+      n64: 'Nintendo 64', z64: 'Nintendo 64', v64: 'Nintendo 64',
+      md: 'Mega Drive/Genesis', gen: 'Mega Drive/Genesis', sms: 'Master System',
+      gg: 'Game Gear', cue: 'CD (Cue Sheet)', iso: 'CD/ISO', pbp: 'PSP',
+    };
+    if (UNSUPPORTED_EXTS[ext]) {
+      throw new Error(
+        ext.toUpperCase() + ' não é suportado (' + UNSUPPORTED_EXTS[ext] + ').\n\n' +
+        'Suportado: NDS (.nds), GBA/GBC/GB (.gba/.gbc/.gb) e SNES (.sfc/.smc/.fig/.swc). ZIP também funciona.'
+      );
+    }
+
     // --- Extensões diretas (.nds/.gba/.gbc/.gb) ---
     // Antes de qualquer sniff por magic bytes: o sniff do NDS (bytes 0x0C-0x14)
     // podia capturar .gb/.gbc cujos bytes contivessem ASCII ali → ROM de Game Boy
