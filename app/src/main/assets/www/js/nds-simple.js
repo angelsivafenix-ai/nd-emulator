@@ -350,6 +350,10 @@ export async function createSimpleNds(opts) {
     },
     setVolume(v) { player._vol = clamp01(v); gain.gain.value = player._vol; },
     setMuted(m) { gain.gain.value = m ? 0 : player._vol; },
+    // Botões: o wasm-integration chama setButton (touch/gamepad virtual);
+    // o alias button() mantém compatibilidade com a API do player threaded
+    setButton(name, down) { if (name in keyState) keyState[name] = !!down; },
+    button(name, down) { player.setButton(name, down); },
     unlockAudio() { return actx.resume().catch(() => {}); },
     setSpeed() { /* driver simples: sem fast-forward (single-thread) */ },
     attachGamepad() { gamepadsOn = true; return () => { gamepadsOn = false; }; },
