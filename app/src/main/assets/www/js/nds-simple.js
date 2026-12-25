@@ -300,6 +300,7 @@ export async function createSimpleNds(opts) {
   /* ---------------- Loop principal ---------------- */
 
   let running = false, rafId = 0, frameNo = 0;
+  let lastFrame = null; // cache do último frame (miniaturas de save state)
 
   function tick() {
     if (!running) return;
@@ -308,7 +309,10 @@ export async function createSimpleNds(opts) {
       M._mds_run_frame();
       drainAudio();
       const f = getFrame();
-      if (f && onFrame) onFrame(f);
+      if (f) {
+        lastFrame = f;
+        if (onFrame) onFrame(f);
+      }
       if ((frameNo++ & 15) === 0) pollSave();
     } catch (e) {
       console.error('[nds-simple] erro no frame:', e);
@@ -359,6 +363,8 @@ export async function createSimpleNds(opts) {
     attachGamepad() { gamepadsOn = true; return () => { gamepadsOn = false; }; },
     attachPointer(el) { return attachPointer(el); },
     getFrame() { return getFrame(); },
+    /** Último frame renderizado sem consumir (miniaturas de save state). */
+    peekFrame() { return lastFrame; },
     getStats() { return { frames: frameNo, fps: M._mds_get_fps(), sampleRate }; },
     dispose() {
       running = false;

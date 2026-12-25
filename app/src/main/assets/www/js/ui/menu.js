@@ -72,6 +72,47 @@ const Menu = {};
       $icons.appendChild(cont);
     }
 
+    // "▶ Último jogo": a ROM que rodou por último (quando não há jogo pausado)
+    if (!(window.Core && Core.pausedForMenu)) {
+      let last = null;
+      try { last = JSON.parse(localStorage.getItem('nds_last_rom') || 'null'); } catch (e) { /* ignore */ }
+      if (last && last.name) {
+        const item = document.createElement('div');
+        item.className = 'menu-icon';
+        const shortName = last.name.length > 18 ? last.name.slice(0, 17) + '…' : last.name;
+        const safeName = shortName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        item.innerHTML = `
+          <div class="icon-img" style="background: linear-gradient(135deg, #bbdefb, #90caf9);">▶️</div>
+          <div style="max-width:96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${safeName}</div>
+        `;
+        item.addEventListener('click', () => {
+          // Lista da pasta "Meus Jogos" (cache local ou bridge, se disponível)
+          let roms = (window.MyGames && Array.isArray(window.MyGames.roms) && window.MyGames.roms.length)
+            ? window.MyGames.roms : null;
+          if (!roms && window.Android && window.Android.romsJson) {
+            try {
+              roms = JSON.parse(window.Android.romsJson());
+              if (window.MyGames && Array.isArray(roms)) window.MyGames.roms = roms;
+            } catch (e) { roms = null; }
+          }
+          if (roms && roms.length) {
+            const idx = roms.findIndex((r) => r.name === last.name);
+            if (idx >= 0) {
+              document.getElementById('system-menu').classList.add('hidden');
+              Core.loadRomFromFolder(idx).catch((err) => {
+                alert('Erro ao carregar: ' + (err.message || err));
+                document.getElementById('system-menu').classList.remove('hidden');
+              });
+              return;
+            }
+          }
+          Core.toast('Jogo não está na pasta Meus Jogos — selecione o arquivo');
+          Core.openRomLoader();
+        });
+        $icons.appendChild(item);
+      }
+    }
+
     systemIcons.forEach((icon) => {
       const el = document.createElement('div');
       el.className = 'menu-icon';
@@ -1081,6 +1122,33 @@ const Menu = {};
     ).join('');
     $icons.appendChild(box);
 
+    // Copiar diagnóstico (bridge Android → clipboard; fallback: navigator.clipboard)
+    const copyBtn = document.createElement('div');
+    copyBtn.className = 'menu-icon';
+    copyBtn.style.gridColumn = '1 / -1';
+    copyBtn.style.textAlign = 'center';
+    copyBtn.style.padding = '10px';
+    copyBtn.innerHTML = '<div style="font-size:11px; color:#2196f3; cursor:pointer;">📋 Copiar diagnóstico</div>';
+    copyBtn.addEventListener('click', () => {
+      const plain = lines.map(([k, v]) =>
+        k + ': ' + String(v).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+      ).join('\n');
+      const header = 'NDS Emulator — diagnóstico (' + new Date().toLocaleString('pt-BR') + ')\n' + plain;
+      try {
+        if (window.Android && window.Android.copyText) {
+          window.Android.copyText(header);
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(header);
+          Core.toast('Diagnóstico copiado');
+        } else {
+          Core.toast('Não foi possível copiar');
+        }
+      } catch (e) {
+        Core.toast('Erro ao copiar: ' + (e.message || e));
+      }
+    });
+    $icons.appendChild(copyBtn);
+
     const back = document.createElement('div');
     back.className = 'menu-icon';
     back.style.gridColumn = '1 / -1';
@@ -1148,7 +1216,8 @@ const Menu = {};
       pickBtn.innerHTML = `
         <div style="font-size:13px; color:#2196f3; cursor:pointer;">📁 Escolher pasta de ROMs</div>
         <div style="font-size:9px; color:#888; margin-top:6px;">
-          A pasta fica salva: os jogos aparecem aqui sem re-selecionar arquivo
+          A pasta fica salva: os jogos aparecem aqui sem re-selecionar arquivo.
+          Capa: um "NomeDaRom.png" (ou .jpg/.webp) na mesma pasta vira a capa do jogo
         </div>`;
       pickBtn.addEventListener('click', () => {
         window.Android.pickFolder('window.MyGames.onPicked');
@@ -1178,12 +1247,21 @@ const Menu = {};
           el.style.gap = '10px';
           el.style.padding = '0 16px';
           el.innerHTML = `
-            <span style="font-size:20px;">${info.emoji}</span>
+            ${r.cover
+              ? `<img src="/romstream/cover?i=${r.i}" alt="" style="width:34px; height:46px; object-fit:cover; border-radius:4px; background:#000; border:1px solid #ccc;">`
+              : `<span style="font-size:20px;">${info.emoji}</span>`}
             <div style="flex:1; text-align:left; overflow:hidden;">
               <div style="font-size:11px; font-weight:bold; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(r.name)}</div>
               <div style="font-size:9px; color:#666;">${info.label}</div>
             </div>
           `;
+          if (r.cover) {
+            // Sem a imagem (ou erro de decode) → volta pro emoji do sistema
+            const img = el.querySelector('img');
+            img.addEventListener('error', () => {
+              img.outerHTML = `<span style="font-size:20px;">${info.emoji}</span>`;
+            });
+          }
           el.addEventListener('click', () => {
             document.getElementById('system-menu').classList.add('hidden');
             Core.loadRomFromFolder(r.i).catch((err) => {

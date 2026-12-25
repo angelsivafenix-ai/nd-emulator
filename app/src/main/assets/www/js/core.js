@@ -401,7 +401,13 @@ const Core = {};
       Core.updateMenuStatus(`Carregando núcleo real (${rom.type.toUpperCase()})...`);
       Core.showLoading(`Carregando núcleo ${rom.type.toUpperCase()}...`);
       window.WasmIntegration.start(rom)
-        .then(() => Core.hideLoading())
+        .then(() => {
+          Core.hideLoading();
+          // "▶ Último jogo": memoriza a ROM que rodou (item no menu)
+          try {
+            localStorage.setItem('nds_last_rom', JSON.stringify({ name: rom.name, type: rom.type }));
+          } catch (e) { /* localStorage indisponível */ }
+        })
         .catch((err) => {
           Core.hideLoading();
           console.error('Falha no núcleo WASM:', err);

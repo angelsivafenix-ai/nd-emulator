@@ -550,7 +550,9 @@ function blobToDataURL(blob) {
 /** Miniatura do frame atual do melonDS (JPEG pequeno, dataURL) — sem API no SDK. */
 function captureNdsThumbnail() {
   try {
-    const f = ndsPlayer.getFrame();
+    // threaded: getFrame(); driver simples (WebView sem SAB): peekFrame
+    const f = (ndsPlayer && ndsPlayer.getFrame && ndsPlayer.getFrame()) ||
+              (ndsSimple && ndsSimple.peekFrame && ndsSimple.peekFrame());
     if (!f || !f.width || !f.height) return null;
     const img = new ImageData(f.width, f.height);
     const src = new Uint32Array(f.data.buffer, f.data.byteOffset, f.data.byteLength >> 2);

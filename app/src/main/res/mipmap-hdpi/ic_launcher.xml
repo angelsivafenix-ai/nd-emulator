@@ -1,38 +1,6 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Fundo preto do console -->
-    <path
-        android:fillColor="#1a1a1a"
-        android:pathData="M4,4h100v100H4z"/>
-    <!-- Borda externa branca -->
-    <path
-        android:fillColor="#ffffff"
-        android:pathData="M8,8h92v92H8z"/>
-    <!-- Tela superior esquerda -->
-    <path
-        android:fillColor="#e0e0e0"
-        android:pathData="M14,14h36v28H14z" android:strokeWidth="1" android:strokeColor="#999999"/>
-    <!-- Tela superior direita -->
-    <path
-        android:fillColor="#e0e0e0"
-        android:pathData="M58,14h36v28H58z" android:strokeWidth="1" android:strokeColor="#999999"/>
-    <!-- Tela inferior -->
-    <path
-        android:fillColor="#f0f0f0"
-        android:pathData="M14,54h80v32H14z" android:strokeWidth="1" android:strokeColor="#999999"/>
-    <!-- Speaker superior -->
-    <path
-        android:fillColor="#333333"
-        android:pathData="M46,8h16v4H46z"/>
-    <!-- Microfone inferior (círculo pequeno como path) -->
-    <path
-        android:fillColor="#444444"
-        android:pathData="M54,90a2,2 0,1,1 4,0a2,2 0,1,1 -4,0"/>
-    <!-- Logo NDS -->
-    <path
-        android:fillColor="#0078d7"
-        android:pathData="M42,68h24v6H42z" android:strokeWidth="1" android:strokeColor="#0055aa"/>
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone legado (API 21-25): fundo + console DS -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/ic_launcher_background"/>
+    <item android:drawable="@drawable/ic_launcher_foreground"/>
+</layer-list>

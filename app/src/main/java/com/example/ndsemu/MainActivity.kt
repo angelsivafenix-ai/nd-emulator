@@ -55,8 +55,11 @@ class MainActivity : AppCompatActivity() {
 
     // "Meus Jogos": pasta de ROMs escolhida pelo usuário (SAF, permissão persistente)
     private var romFolderUri: Uri? = null
-    private var romList: List<Pair<String, Uri>> = emptyList()
+    private var romList: List<RomEntry> = emptyList()
     private var pendingRomUri: Uri? = null
+
+    /** Uma ROM da pasta "Meus Jogos" + capa opcional (mesmo nome base + .png/.jpg...). */
+    data class RomEntry(val name: String, val uri: Uri, val coverUri: Uri? = null)
     private var pendingFolderCallback: String? = null
 
     private val ROM_EXTENSIONS = setOf("nds", "gba", "gbc", "gb", "sfc", "smc", "fig", "swc", "zip")
@@ -64,7 +67,7 @@ class MainActivity : AppCompatActivity() {
     // Configuração do repositório para update checker
     private val GITHUB_OWNER = "angelsivafenix-ai"
     private val GITHUB_REPO = "nd-emulator"
-    private val CURRENT_VERSION_NAME = "3.11.4"
+    private val CURRENT_VERSION_NAME = "3.12.0"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,10 +103,43 @@ class MainActivity : AppCompatActivity() {
 
             // "/romstream/current": stream da ROM selecionada na pasta "Meus Jogos"
             // (interceptado antes do NetworkStack — não passa pelo NanoHTTPD)
+            // "/romstream/cover?i=N": capa (imagem) da ROM N da lista
             override fun shouldInterceptRequest(
                 view: WebView?, request: WebResourceRequest?
             ): WebResourceResponse? {
-                if (request?.url?.path != "/romstream/current") return null
+                val path = request?.url?.path
+                if (path == "/romstream/cover") {
+                    val idx = request.url.getQueryParameter("i")?.toIntOrNull() ?: -1
+                    val cover = synchronized(this@MainActivity) {
+                        if (idx in romList.indices) romList[idx].coverUri else null
+                    }
+                    if (cover == null) {
+                        return WebResourceResponse(
+                            "text/plain", "utf-8",
+                            ByteArrayInputStream("Sem capa".toByteArray())
+                        )
+                    }
+                    return try {
+                        val stream = contentResolver.openInputStream(cover)
+                            ?: throw IOException("Não foi possível abrir a capa")
+                        val ext = cover.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
+                        val mime = when (ext) {
+                            "png" -> "image/png"
+                            "jpg", "jpeg" -> "image/jpeg"
+                            "webp" -> "image/webp"
+                            "bmp" -> "image/bmp"
+                            else -> "application/octet-stream"
+                        }
+                        WebResourceResponse(mime, null, stream)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                        WebResourceResponse(
+                            "text/plain", "utf-8",
+                            ByteArrayInputStream("Erro ao ler a capa: ${e.message}".toByteArray())
+                        )
+                    }
+                }
+                if (path != "/romstream/current") return null
                 val uri = synchronized(this@MainActivity) { pendingRomUri }
                 if (uri == null) {
                     return WebResourceResponse(
@@ -497,8 +533,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun listRomsInFolder(treeUri: Uri): List<Pair<String, Uri>> {
-        val out = ArrayList<Pair<String, Uri>>()
+    private fun listRomsInFolder(treeUri: Uri): List<RomEntry> {
+        val roms = ArrayList<Pair<String, Uri>>()
+        // Capa = arquivo de imagem com o MESMO nome base da ROM (ex:
+        // "Super Mario World.smc" + "Super Mario World.png" na mesma pasta)
+        val covers = HashMap<String, Uri>()
+        val coverExts = setOf("png", "jpg", "jpeg", "webp", "bmp")
         try {
             val seg = treeUri.lastPathSegment ?: return emptyList()
             val childrenUri = DocumentsContract.buildChildDocumentsUri(treeUri.authority, seg)
@@ -515,22 +555,29 @@ class MainActivity : AppCompatActivity() {
                 while (c.moveToNext()) {
                     val name = c.getString(nameIdx) ?: continue
                     val ext = name.substringAfterLast('.', "").lowercase()
-                    if (ext !in ROM_EXTENSIONS) continue
                     val docId = c.getString(idIdx) ?: continue
                     val docUri = DocumentsContract.buildDocumentUri(treeUri.authority, docId)
-                    out.add(Pair(name, docUri))
+                    if (ext in ROM_EXTENSIONS) {
+                        roms.add(Pair(name, docUri))
+                    } else if (ext in coverExts) {
+                        val base = name.substringBeforeLast('.', name).lowercase()
+                        if (!covers.containsKey(base)) covers[base] = docUri
+                    }
                 }
             }
         } catch (e: Exception) {
             e.printStackTrace()
         }
-        return out.sortedBy { it.first.lowercase() }
+        return roms.sortedBy { it.first.lowercase() }.map { (name, uri) ->
+            val base = name.substringBeforeLast('.', name).lowercase()
+            RomEntry(name, uri, covers[base])
+        }
     }
 
-    private fun romsToJson(list: List<Pair<String, Uri>>): String {
+    private fun romsToJson(list: List<RomEntry>): String {
         val arr = JSONArray()
-        list.forEachIndexed { i, (name, _) ->
-            arr.put(JSONObject().put("i", i).put("name", name))
+        list.forEachIndexed { i, e ->
+            arr.put(JSONObject().put("i", i).put("name", e.name).put("cover", e.coverUri != null))
         }
         return arr.toString()
     }
@@ -569,7 +616,17 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun selectRom(index: Int) {
             synchronized(this@MainActivity) {
-                pendingRomUri = if (index in romList.indices) romList[index].second else null
+                pendingRomUri = if (index in romList.indices) romList[index].uri else null
+            }
+        }
+
+        /** Copia texto pro clipboard (ex: diagnóstico, pra mandar em bugs). */
+        @JavascriptInterface
+        fun copyText(text: String) {
+            runOnUiThread {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("ndsemu", text))
+                Toast.makeText(this@MainActivity, "Copiado ✓", Toast.LENGTH_SHORT).show()
             }
         }
 
