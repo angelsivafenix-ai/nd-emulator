@@ -723,6 +723,7 @@ W.setMuted = function (muted) {
 // Fast-forward: só o melonDS expõe controle de velocidade
 W.setSpeed = function (mult) {
   try { if (activeSystem === 'nds' && ndsPlayer) ndsPlayer.setSpeed(mult); } catch (e) {}
+  try { if (activeSystem === 'nds' && ndsSimple) ndsSimple.setSpeed(mult); } catch (e) {}
 };
 W.speedSupported = () => activeSystem === 'nds';
 
@@ -748,7 +749,7 @@ window.addEventListener('keyup', (e) => { if (e.key === 'FASTFWD') W.setSpeed(1)
 
 function updateFfwdButton() {
   const b = document.getElementById('ffwd-btn');
-  if (b) b.style.display = (activeSystem === 'nds' && ndsPlayer) ? '' : 'none';
+  if (b) b.style.display = (activeSystem === 'nds' && (ndsPlayer || ndsSimple)) ? '' : 'none';
 }
 
 /**

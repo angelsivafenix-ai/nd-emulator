@@ -302,11 +302,19 @@ export async function createSimpleNds(opts) {
   let running = false, rafId = 0, frameNo = 0;
   let lastFrame = null; // cache do último frame (miniaturas de save state)
 
+  // Fast-forward: roda N frames de emulação por tick do rAF.
+  // O áudio é mutado durante o FF (reamostrar 2x daria voz de esquilo) —
+  // mesmo comportamento do caminho threaded do port.
+  let framesPerTick = 1;
+  let isMuted = false;
+  const applyGain = () => { gain.gain.value = (isMuted || framesPerTick > 1) ? 0 : player._vol; };
+
   function tick() {
     if (!running) return;
     try {
       M._mds_set_key_mask(inputMask());
       M._mds_run_frame();
+      for (let i = 1; i < framesPerTick; i++) M._mds_run_frame();
       drainAudio();
       const f = getFrame();
       if (f) {
@@ -352,14 +360,28 @@ export async function createSimpleNds(opts) {
         rafId = requestAnimationFrame(tick);
       }
     },
-    setVolume(v) { player._vol = clamp01(v); gain.gain.value = player._vol; },
-    setMuted(m) { gain.gain.value = m ? 0 : player._vol; },
+    setVolume(v) { player._vol = clamp01(v); applyGain(); },
+    setMuted(m) { isMuted = !!m; applyGain(); },
     // Botões: o wasm-integration chama setButton (touch/gamepad virtual);
     // o alias button() mantém compatibilidade com a API do player threaded
     setButton(name, down) { if (name in keyState) keyState[name] = !!down; },
     button(name, down) { player.setButton(name, down); },
     unlockAudio() { return actx.resume().catch(() => {}); },
-    setSpeed() { /* driver simples: sem fast-forward (single-thread) */ },
+    /** Fast-forward: >1 = mais frames de emulação por tick (áudio mudo no FF). */
+    setSpeed(mult) {
+      const m = Number(mult);
+      const next = (!isFinite(m) || m <= 1) ? 1 : Math.min(4, Math.round(m));
+      if (next !== framesPerTick) {
+        framesPerTick = next;
+        if (framesPerTick > 1) {
+          // Descarta a fila de áudio pendente (a velha pertence à timeline 1x)
+          M._mds_flush_audio();
+          nextStart = 0;
+          chunkLen = 0;
+        }
+        applyGain();
+      }
+    },
     attachGamepad() { gamepadsOn = true; return () => { gamepadsOn = false; }; },
     attachPointer(el) { return attachPointer(el); },
     getFrame() { return getFrame(); },
