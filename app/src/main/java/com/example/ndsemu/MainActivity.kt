@@ -52,11 +52,18 @@ class MainActivity : AppCompatActivity() {
 
     private val REQUEST_FILE_PICKER = 1001
     private val REQUEST_OPEN_DOCUMENT_TREE = 1003
+    private val REQUEST_CREATE_SAVE = 1004
+    private val REQUEST_OPEN_SAVE = 1005
 
     // "Meus Jogos": pasta de ROMs escolhida pelo usuário (SAF, permissão persistente)
     private var romFolderUri: Uri? = null
     private var romList: List<RomEntry> = emptyList()
     private var pendingRomUri: Uri? = null
+
+    // Updater de saves da bateria (export/import via SAF)
+    private var pendingSaveExportCallback: String? = null
+    private var pendingSaveImportCallback: String? = null
+    private var pendingExportB64: String? = null
 
     /** Uma ROM da pasta "Meus Jogos" + capa opcional (mesmo nome base + .png/.jpg...). */
     data class RomEntry(val name: String, val uri: Uri, val coverUri: Uri? = null)
@@ -67,7 +74,7 @@ class MainActivity : AppCompatActivity() {
     // Configuração do repositório para update checker
     private val GITHUB_OWNER = "angelsivafenix-ai"
     private val GITHUB_REPO = "nd-emulator"
-    private val CURRENT_VERSION_NAME = "3.13.0"
+    private val CURRENT_VERSION_NAME = "3.14.0"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -477,6 +484,51 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        if (requestCode == REQUEST_CREATE_SAVE) {
+            val cb = pendingSaveExportCallback
+            val b64 = pendingExportB64
+            pendingSaveExportCallback = null
+            pendingExportB64 = null
+            val uri = data?.data
+            if (resultCode == Activity.RESULT_OK && uri != null && b64 != null) {
+                try {
+                    val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: throw IOException("Não foi possível abrir o arquivo de saída")
+                    notifyJs(cb, JSONObject().put("ok", true))
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    notifyJs(cb, JSONObject().put("ok", false).put("error", e.message ?: "falha ao escrever"))
+                }
+            } else {
+                notifyJs(cb, JSONObject().put("ok", false).put("error", "cancelado"))
+            }
+            return
+        }
+
+        if (requestCode == REQUEST_OPEN_SAVE) {
+            val cb = pendingSaveImportCallback
+            pendingSaveImportCallback = null
+            val uri = data?.data
+            if (resultCode == Activity.RESULT_OK && uri != null) {
+                try {
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IOException("Não foi possível abrir o arquivo")
+                    val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                    notifyJs(
+                        cb,
+                        JSONObject().put("ok", true).put("b64", b64).put("name", uri.lastPathSegment ?: "save")
+                    )
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    notifyJs(cb, JSONObject().put("ok", false).put("error", e.message ?: "falha ao ler"))
+                }
+            } else {
+                notifyJs(cb, JSONObject().put("ok", false).put("error", "cancelado"))
+            }
+            return
+        }
+
         if (requestCode == REQUEST_OPEN_DOCUMENT_TREE) {
             if (resultCode == Activity.RESULT_OK) {
                 data?.data?.let { onFolderPicked(it) }
@@ -582,6 +634,18 @@ class MainActivity : AppCompatActivity() {
         return arr.toString()
     }
 
+    /** Chama window[callback](json) na thread da UI do WebView. */
+    private fun notifyJs(callback: String?, json: JSONObject) {
+        if (callback.isNullOrEmpty()) return
+        webView.post {
+            try {
+                webView.evaluateJavascript("$callback($json)", null)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
     /**
      * Bridge JS↔Kotlin (window.Android) para a pasta "Meus Jogos".
      * Métodos rodam em thread de binding — estado protegido por synchronized.
@@ -627,6 +691,47 @@ class MainActivity : AppCompatActivity() {
                 val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("ndsemu", text))
                 Toast.makeText(this@MainActivity, "Copiado ✓", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        /** Exporta o save da bateria (base64) pro documento escolhido (SAF). */
+        @JavascriptInterface
+        fun exportSaveB64(b64: String, defaultName: String, callback: String) {
+            pendingSaveExportCallback = callback
+            pendingExportB64 = b64
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/octet-stream"
+                    putExtra(Intent.EXTRA_TITLE, defaultName)
+                }
+                try {
+                    startActivityForResult(Intent.createChooser(intent, "Salvar backup do save"), REQUEST_CREATE_SAVE)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    notifyJs(pendingSaveExportCallback, JSONObject().put("ok", false).put("error", e.message))
+                    pendingSaveExportCallback = null
+                    pendingExportB64 = null
+                }
+            }
+        }
+
+        /** Abre o seletor de documento p/ importar um save; os bytes voltam em base64. */
+        @JavascriptInterface
+        fun importSave(callback: String) {
+            pendingSaveImportCallback = callback
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                try {
+                    startActivityForResult(Intent.createChooser(intent, "Importar save"), REQUEST_OPEN_SAVE)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    notifyJs(pendingSaveImportCallback, JSONObject().put("ok", false).put("error", e.message))
+                    pendingSaveImportCallback = null
+                }
             }
         }
 

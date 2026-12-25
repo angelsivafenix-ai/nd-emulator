@@ -61,7 +61,8 @@ const Menu = {};
     $icons.innerHTML = '';
 
     // Jogo pausado (ESC): ícone "Continuar" primeiro
-    if (window.Core && Core.pausedForMenu) {
+    // NB: Core é um const de topo (não fica em window) — usar typeof
+    if (typeof Core !== 'undefined' && Core.pausedForMenu) {
       const cont = document.createElement('div');
       cont.className = 'menu-icon';
       cont.innerHTML = `
@@ -70,10 +71,30 @@ const Menu = {};
       `;
       cont.addEventListener('click', () => Core.resumeFromMenu());
       $icons.appendChild(cont);
+
+      // 💾 Saves: exportar/importar o battery save (backup SAF)
+      const sv = document.createElement('div');
+      sv.className = 'menu-icon';
+      sv.innerHTML = `
+        <div class="icon-img" style="background: linear-gradient(135deg, #ffe0b2, #ffcc80);">💾</div>
+        <div>Saves</div>
+      `;
+      sv.addEventListener('click', () => Menu.showSaveToolsMenu());
+      $icons.appendChild(sv);
+
+      // 🚪 Sair do jogo (volta ao menu principal)
+      const ex = document.createElement('div');
+      ex.className = 'menu-icon';
+      ex.innerHTML = `
+        <div class="icon-img" style="background: linear-gradient(135deg, #ffcdd2, #ef9a9a);">🚪</div>
+        <div>Sair</div>
+      `;
+      ex.addEventListener('click', () => Core.returnToMenu());
+      $icons.appendChild(ex);
     }
 
     // "▶ Último jogo": a ROM que rodou por último (quando não há jogo pausado)
-    if (!(window.Core && Core.pausedForMenu)) {
+    if (!(typeof Core !== 'undefined' && Core.pausedForMenu)) {
       let last = null;
       try { last = JSON.parse(localStorage.getItem('nds_last_rom') || 'null'); } catch (e) { /* ignore */ }
       if (last && last.name) {
@@ -425,6 +446,7 @@ const Menu = {};
           <button data-act="save" data-slot="${slot}" style="${btnStyle('#2196f3')}">Salvar</button>
           <button data-act="load" data-slot="${slot}" style="${btnStyle('#4caf50')}">Carregar</button>
           ${info ? `<button data-act="del" data-slot="${slot}" style="${btnStyle('#f44336')}">Excluir</button>` : ''}
+          ${info && wasmActive ? `<button data-act="lock" data-slot="${slot}" title="${info.locked ? 'Desbloquear slot' : 'Bloquear slot'}" style="flex:0 0 34px; font-size:12px; padding:4px; background:${info.locked ? '#ff9800' : '#607d8b'}; color:white; border:none; border-radius:3px; cursor:pointer;">${info.locked ? '🔓' : '🔒'}</button>` : ''}
         `;
       } else if (info) {
         buttons = `
@@ -484,13 +506,125 @@ const Menu = {};
       btn.addEventListener('click', async () => {
         const slot = parseInt(btn.dataset.slot);
         if (wasmActive) {
-          try { await WasmIntegration.deleteState(slot); } catch {}
+          try {
+            await WasmIntegration.deleteState(slot);
+          } catch (e) {
+            Core.toast(e.message || e);
+            return;
+          }
         } else {
           Core.clearState(slot);
         }
         Menu.showSaveStateMenu();
       });
     });
+    $icons.querySelectorAll('[data-act="lock"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slot = parseInt(btn.dataset.slot);
+        try {
+          const locked = WasmIntegration.toggleStateLock(slot);
+          Core.toast(locked ? 'Slot ' + slot + ' bloqueado 🔒' : 'Slot ' + slot + ' desbloqueado 🔓');
+          Menu.showSaveStateMenu();
+        } catch (e) {
+          Core.toast('Erro: ' + (e.message || e));
+        }
+      });
+    });
+  };
+
+  // ===== Exportar/importar save da bateria (SAF) =====
+
+  const b64ToBytes = (b64) => {
+    const bin = atob(b64);
+    const b = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+    return b;
+  };
+  const bytesToB64 = (bytes) => {
+    let s = '';
+    const CH = 0x8000;
+    for (let i = 0; i < bytes.length; i += CH) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+    }
+    return btoa(s);
+  };
+
+  // Callbacks do bridge Kotlin (exportSaveB64/importSave)
+  window.SaveTools = {
+    onExport: function (res) {
+      if (res && res.ok) Core.toast('Backup do save exportado ✓');
+      else Core.toast('Exportação falhou/cancelada' + (res && res.error ? ': ' + res.error : ''));
+    },
+    onImport: async function (res) {
+      try {
+        if (!res || !res.ok) { Core.toast('Importação cancelada'); return; }
+        const bytes = b64ToBytes(res.b64);
+        const r = await WasmIntegration.importBatterySave(bytes);
+        if (r === 'live') Core.toast('Save importado e aplicado na hora ✓');
+        else if (r === 'restart') Core.toast('Save importado — reinicie o jogo para aplicar');
+        else Core.toast('Save importado — recarregue o jogo para aplicar');
+      } catch (e) {
+        Core.toast('Erro ao importar: ' + (e.message || e));
+      }
+    },
+  };
+
+  Menu.showSaveToolsMenu = function () {
+    if (!$icons) return;
+    $icons.innerHTML = '';
+    const active = !!(window.WasmIntegration && WasmIntegration.isActive && WasmIntegration.isActive());
+    const hasBridge = !!window.Android;
+    $icons.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align:center; padding: 10px 16px 4px; font-size: 14px; font-weight: bold; color: #333;">
+        💾 Saves da bateria
+      </div>
+      <div style="grid-column: 1 / -1; text-align:center; font-size:9px; color:#666; padding:0 12px 8px;">
+        ${active
+          ? 'Backup do progresso salvo DENTRO do jogo (battery save).<br>GBA/SNES: o arquivo é persistido a cada ~15s de jogo.'
+          : 'Carregue um jogo primeiro (pause com ⏸ MENU durante o jogo).'}
+      </div>
+    `;
+    const mkBtn = (label, emoji, fn, enabled) => {
+      const b = document.createElement('div');
+      b.className = 'menu-icon';
+      b.style.gridColumn = '1 / -1';
+      b.style.textAlign = 'center';
+      b.style.padding = '14px';
+      b.innerHTML = `<div style="font-size:12px; color:${enabled ? '#2196f3' : '#999'}; cursor:${enabled ? 'pointer' : 'default'};">${emoji} ${label}</div>`;
+      if (enabled) b.addEventListener('click', fn);
+      $icons.appendChild(b);
+    };
+    mkBtn('Exportar save (backup)', '⬇️', async () => {
+      try {
+        const bytes = await WasmIntegration.getBatterySave();
+        if (!bytes || !bytes.length) {
+          Core.toast('Nenhum save encontrado — salve dentro do jogo primeiro');
+          return;
+        }
+        const rom = WasmIntegration.currentRom();
+        const name = (rom ? String(rom.name).replace(/\.[^.]+$/, '') : 'save') + '.sav';
+        Core.toast('Escolha onde salvar o backup…');
+        window.Android.exportSaveB64(bytesToB64(bytes), name, 'window.SaveTools.onExport');
+      } catch (e) {
+        Core.toast('Erro: ' + (e.message || e));
+      }
+    }, active && hasBridge);
+    mkBtn('Importar save (backup)', '⬆️', () => {
+      Core.toast('Escolha o arquivo de backup…');
+      window.Android.importSave('window.SaveTools.onImport');
+    }, active && hasBridge);
+
+    const back = document.createElement('div');
+    back.className = 'menu-icon';
+    back.style.gridColumn = '1 / -1';
+    back.style.textAlign = 'center';
+    back.style.padding = '12px';
+    back.innerHTML = '<div style="font-size:11px; color:#d00;">❌ Voltar</div>';
+    back.addEventListener('click', () => {
+      Menu.renderSystemIcons();
+      Menu.focusFirst();
+    });
+    $icons.appendChild(back);
   };
 
   // ===== Cheats Menu =====
@@ -1091,7 +1225,7 @@ const Menu = {};
     $icons.innerHTML = '';
 
     const w = window.WasmIntegration;
-    const core = window.Core;
+    const core = (typeof Core !== 'undefined') ? Core : null;
     const running = core && core.state && core.state.running;
     const wasmOn = !!(w && w.isActive && w.isActive());
     const coi = (typeof crossOriginIsolated !== 'undefined') ? crossOriginIsolated : null;

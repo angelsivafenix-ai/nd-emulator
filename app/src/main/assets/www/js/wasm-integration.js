@@ -642,6 +642,7 @@ W.resume = () => {
 
 /** Salva o estado no slot (1-4), com miniatura. Retorna true em sucesso. */
 W.saveState = async (slot) => {
+  if (isStateLocked(slot)) throw new Error('Slot ' + slot + ' bloqueado (🔒) — desbloqueie para salvar');
   const nds = ndsPlayer || ndsSimple;
   if (activeSystem === 'nds' && nds) {
     const thumb = captureNdsThumbnail();
@@ -688,6 +689,7 @@ W.loadState = async (slot) => {
 };
 
 W.deleteState = async (slot) => {
+  if (isStateLocked(slot)) throw new Error('Slot ' + slot + ' bloqueado (🔒) — desbloqueie para excluir');
   if (activeSystem === 'nds') { await stateDel(slot); return; }
   if (activeSystem === 'gba' && gbaPlay) { await gbaPlay.states.remove(slot - 1); }
   if (activeSystem === 'snes' && snesPlay) { await snesPlay.states.remove(slot - 1); }
@@ -775,9 +777,12 @@ W.syncCheats = async (cheats) => {
   if (failures.length) throw new Error(failures.join(' | '));
 };
 
-/** Lista os slots: [{ slot, romName, timestamp, size, thumb }] */
+/** Lista os slots: [{ slot, romName, timestamp, size, thumb, locked }] */
 W.listStates = async () => {
-  if (activeSystem === 'nds') return stateListAll();
+  if (activeSystem === 'nds') {
+    const list = await stateListAll();
+    return list.map((x) => ({ ...x, locked: isStateLocked(x.slot) }));
+  }
   const play = (activeSystem === 'gba' && gbaPlay) || (activeSystem === 'snes' && snesPlay);
   if (play) {
     const list = play.states.list().filter((s) => s.slot < 4);
@@ -787,10 +792,117 @@ W.listStates = async () => {
       timestamp: s.savedAt || 0,
       size: 0,
       thumb: s.thumbnail ? await blobToDataURL(s.thumbnail) : null,
+      locked: isStateLocked(s.slot + 1),
     })));
   }
   return [];
 };
+
+/* ------------------------------------------------------------------ */
+/* Save da bateria: exportar/importar (SAF) + trava de slots          */
+/* ------------------------------------------------------------------ */
+
+/** ROM ativa atual ({name, type} ou null). */
+W.currentRom = () => currentRom;
+
+async function readOpfsSram(storagePath) {
+  if (!navigator.storage || !navigator.storage.getDirectory) return null;
+  try {
+    const root = await navigator.storage.getDirectory();
+    let dir = root;
+    for (const seg of String(storagePath).split('/').filter(Boolean)) {
+      dir = await dir.getDirectoryHandle(seg, { create: false });
+    }
+    const handle = await dir.getFileHandle('sram.bin', { create: false });
+    const file = await handle.getFile();
+    if (!file.size) return null;
+    return new Uint8Array(await file.arrayBuffer());
+  } catch { return null; }
+}
+
+async function writeOpfsSram(storagePath, bytes) {
+  if (!navigator.storage || !navigator.storage.getDirectory) throw new Error('OPFS indisponível');
+  const root = await navigator.storage.getDirectory();
+  let dir = root;
+  for (const seg of String(storagePath).split('/').filter(Boolean)) {
+    dir = await dir.getDirectoryHandle(seg, { create: true });
+  }
+  const handle = await dir.getFileHandle('sram.bin', { create: true });
+  const w = await handle.createWritable();
+  await w.write(bytes);
+  await w.close();
+}
+
+/**
+ * Bytes do save da bateria do jogo atual.
+ * NDS: IndexedDB (flush do driver, debounce 500ms).
+ * GBA/SNES: OPFS <storagePath>/sram.bin (persistido a cada 15s + no destroy).
+ */
+W.getBatterySave = async () => {
+  if (activeSystem === 'nds') {
+    if (!currentRom) return null;
+    return await saveGet('nds:' + currentRom.name);
+  }
+  const play = gbaPlay || snesPlay;
+  if (!play || !play.storagePath) return null;
+  return await readOpfsSram(play.storagePath);
+};
+
+/**
+ * Importa bytes de save da bateria.
+ * Retorna: 'live' (NDS simples aplicado na hora), 'reload' (NDS: recarregar
+ * o jogo) ou 'restart' (GBA/SNES: reiniciar o jogo).
+ */
+W.importBatterySave = async (bytes) => {
+  if (!bytes || !bytes.length) throw new Error('arquivo vazio');
+  if (activeSystem === 'nds') {
+    if (!currentRom) throw new Error('nenhum jogo NDS carregado');
+    await savePut('nds:' + currentRom.name, bytes);
+    if (ndsSimple && ndsSimple.module) {
+      try {
+        const M = ndsSimple.module;
+        const p = M._malloc(bytes.length);
+        M.HEAPU8.set(bytes, p);
+        M._mds_set_save(p, bytes.length);
+        M._free(p);
+        return 'live';
+      } catch (e) { /* aplica no próximo carregamento */ }
+    }
+    return 'reload';
+  }
+  const play = gbaPlay || snesPlay;
+  if (!play || !play.storagePath) throw new Error('nenhum jogo carregado');
+  await writeOpfsSram(play.storagePath, bytes);
+  return 'restart';
+};
+
+/* --- Trava de slots (JS, vale p/ os 3 sistemas; chave system|rom) --- */
+
+function locksKey() {
+  return (activeSystem || '?') + '|' + (currentRom ? currentRom.name : '?');
+}
+function getLocks() {
+  try {
+    const all = JSON.parse(localStorage.getItem('nds_state_locks') || '{}');
+    return new Set(all[locksKey()] || []);
+  } catch { return new Set(); }
+}
+function saveLocksSet(set) {
+  try {
+    const all = JSON.parse(localStorage.getItem('nds_state_locks') || '{}');
+    all[locksKey()] = Array.from(set);
+    localStorage.setItem('nds_state_locks', JSON.stringify(all));
+  } catch { /* ignore */ }
+}
+W.toggleStateLock = (slot) => {
+  const s = getLocks();
+  if (s.has(slot)) s.delete(slot); else s.add(slot);
+  saveLocksSet(s);
+  return s.has(slot);
+};
+function isStateLocked(slot) {
+  return getLocks().has(slot);
+}
 
 W.start = async (rom) => {
   await W.stop();
