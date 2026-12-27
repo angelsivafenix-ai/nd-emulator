@@ -184,6 +184,16 @@ const Core = {};
   // Flag: jogo pausado com o menu aberto (ESC)
   Core.pausedForMenu = false;
 
+  // Badge "MODO DEMO": visível quando o jogo roda sem núcleo real
+  // (falha do WASM ou força-demo ligado) — evita a confusão de achar
+  // que o jogo está rodando de verdade quando botões não respondem.
+  Core.setDemoBadge = function (on) {
+    const b = document.getElementById('demo-badge');
+    if (b) b.style.display = on ? '' : 'none';
+  };
+  // Última falha do núcleo real (para o painel Diagnóstico)
+  Core.lastCoreError = null;
+
   // Toast de feedback rápido
   Core.toast = function (msg, ms = 2200) {
     const t = document.getElementById('toast');
@@ -403,6 +413,8 @@ const Core = {};
       window.WasmIntegration.start(rom)
         .then(() => {
           Core.hideLoading();
+          Core.setDemoBadge(false);
+          Core.lastCoreError = null;
           // "▶ Último jogo": memoriza a ROM que rodou (item no menu)
           try {
             localStorage.setItem('nds_last_rom', JSON.stringify({ name: rom.name, type: rom.type }));
@@ -411,6 +423,7 @@ const Core = {};
         .catch((err) => {
           Core.hideLoading();
           console.error('Falha no núcleo WASM:', err);
+          Core.lastCoreError = (rom.type || '?').toUpperCase() + ': ' + (err.message || err);
           const sysName = state.system + 'System';
           const detalhe = 'Erro ao carregar (' + (rom.type || '').toUpperCase() + '):\n' +
             (err.message || err) +
@@ -419,7 +432,8 @@ const Core = {};
             // Fallback demo (só existe para NDS/GBA/GBC) — com aviso visível
             Core.updateMenuStatus('Erro no núcleo real (modo demo): ' + err.message);
             window[sysName].init(rom);
-            alert(detalhe + '\n\nRodando em MODO DEMO (telas de teste).');
+            Core.setDemoBadge(true);
+            alert(detalhe + '\n\nRodando em MODO DEMO (telas de teste).\nO badge ⚠️ no topo indica o modo demo.');
           } else {
             // Sem demo para este sistema (ex: SNES): mostra o erro e volta ao menu
             alert(detalhe);
@@ -430,6 +444,7 @@ const Core = {};
       const sysName = state.system + 'System';
       if (window[sysName] && window[sysName].init) {
         window[sysName].init(rom);
+        Core.setDemoBadge(true); // força-demo ou sem núcleo: sempre visível
       }
     } else {
       // Modo WASM/JNI antigo: carrega ROM no núcleo real
@@ -845,6 +860,7 @@ const Core = {};
     state.system = null;
     state.rom = null;
     Core.pausedForMenu = false;
+    Core.setDemoBadge(false);
     clearScreens();
 
     // Desliga o núcleo real (WASM) se estiver ativo

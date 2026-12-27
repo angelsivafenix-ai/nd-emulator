@@ -18,8 +18,8 @@ android {
         applicationId "com.example.ndsemu"
         minSdk 21
         targetSdk 34
-        versionCode 26
-        versionName "3.15.0"
+        versionCode 27
+        versionName "3.15.1"
     }
 
     buildTypes {
