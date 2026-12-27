@@ -711,9 +711,46 @@ export async function createMgbaCore(init) {
         padMask = 0;
         pushInput();
     };
+    // ------------------------------------------------------------ cheats
+    // Every shim cheat export is optional (older wasm builds predate them);
+    // `supported` tells the host whether the feature exists at all.
+    const cheatsAvailable = typeof mod._mgbawasm_cheat_add === 'function';
+    const withCode = (code, fn) => {
+        const size = mod.lengthBytesUTF8(code) + 1;
+        const ptr = mod._malloc(size);
+        mod.stringToUTF8(code, ptr, size);
+        try {
+            return fn(ptr);
+        }
+        finally {
+            mod._free(ptr);
+        }
+    };
+    const cheats = {
+        supported: cheatsAvailable,
+        count: () => (cheatsAvailable ? mod._mgbawasm_cheat_count() : 0),
+        add(code, enabled = true) {
+            if (!cheatsAvailable || !code)
+                return -1;
+            return withCode(code, (ptr) => mod._mgbawasm_cheat_add(ptr, enabled ? 1 : 0));
+        },
+        setEnabled(slot, enabled) {
+            if (cheatsAvailable)
+                mod._mgbawasm_cheat_set_enabled(slot, enabled ? 1 : 0);
+        },
+        remove(slot) {
+            if (cheatsAvailable)
+                mod._mgbawasm_cheat_remove(slot);
+        },
+        clear() {
+            if (cheatsAvailable)
+                mod._mgbawasm_cheat_clear();
+        },
+    };
     return {
         config: engineConfig,
         system,
+        cheats,
         aspect() {
             if (opts.aspect === '4:3')
                 return 4 / 3;

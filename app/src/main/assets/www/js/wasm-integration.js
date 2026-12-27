@@ -439,6 +439,13 @@ async function startSnes(rom) {
   activeSystem = 'snes';
   W.applyAudioSettings();
   updateFfwdButton();
+  // Reaplica cheats ativos do app (Snes9x address=value)
+  try {
+    const cheats = (window.Core && Core.getCheats) ? Core.getCheats() : [];
+    if (cheats.some((c) => c.enabled)) await W.syncCheats(cheats);
+  } catch (e) {
+    console.warn('[WasmIntegration] falha ao reaplicar cheats SNES:', e.message);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -495,6 +502,13 @@ async function startGba(rom) {
   activeSystem = 'gba';
   W.applyAudioSettings();
   updateFfwdButton();
+  // Reaplica cheats ativos do app (mGBA GameShark/VBA)
+  try {
+    const cheats = (window.Core && Core.getCheats) ? Core.getCheats() : [];
+    if (cheats.some((c) => c.enabled)) await W.syncCheats(cheats);
+  } catch (e) {
+    console.warn('[WasmIntegration] falha ao reaplicar cheats GBA:', e.message);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -696,10 +710,16 @@ W.deleteState = async (slot) => {
 };
 
 /* ------------------------------------------------------------------ */
-/* Cheats (Action Replay) — só melonDS expõe API no contrato atual    */
+/* Cheats — NDS (melonDS AR), GBA (mGBA GameShark/VBA), SNES (Snes9x) */
 /* ------------------------------------------------------------------ */
 
-W.cheatsSupported = () => activeSystem === 'nds';
+/** Sistema do jogo ativo: 'nds' | 'gba' | 'snes' | null. */
+W.system = () => activeSystem;
+
+W.cheatsSupported = () =>
+  activeSystem === 'nds' ||
+  (activeSystem === 'gba' && !!gbaPlay) ||
+  (activeSystem === 'snes' && !!snesPlay);
 
 /* ------------------------------------------------------------------ */
 /* Áudio e velocidade (aplicados ao núcleo ativo)                     */
@@ -758,15 +778,37 @@ function updateFfwdButton() {
  * Sincroniza a lista de cheats do app com o núcleo: limpa os do core e
  * aplica os ativos (id de slot = índice; o id interno do app não alcança
  * o uint32 que o core exige). Códigos inválidos viram erro agregado.
+ *
+ * GBA/SNES usam a API de cheats do SDK (mGBA GameShark/VBA; Snes9x
+ * "address=value+..."). SNES não tolera espaços no código — removidos.
  */
 W.syncCheats = async (cheats) => {
+  // Cheats marcados para outro sistema são ignorados ('any'/sem marcação
+  // valem para todos — compatibilidade com cheats antigos).
+  const relevant = (cheats || []).filter(
+    (c) => c && (!c.system || c.system === 'any' || c.system === activeSystem)
+  );
+  const play = (activeSystem === 'gba' && gbaPlay) || (activeSystem === 'snes' && snesPlay);
+  if (play && play.cheats && play.cheats.supported) {
+    play.cheats.clear();
+    const failures = [];
+    for (const c of relevant) {
+      if (!c.enabled || !c.code) continue;
+      let code = String(c.code).trim();
+      if (activeSystem === 'snes') code = code.replace(/\s+/g, '');
+      const slot = play.cheats.add(code, true);
+      if (slot < 0) failures.push(`${c.name}: código inválido`);
+    }
+    if (failures.length) throw new Error(failures.join(' | '));
+    return;
+  }
   const nds = ndsPlayer || ndsSimple;
   if (activeSystem !== 'nds' || !nds) return;
   await nds.clearCheats();
   const failures = [];
   let slot = 0;
-  for (const c of cheats || []) {
-    if (!c || !c.enabled || !c.code) continue;
+  for (const c of relevant) {
+    if (!c.enabled || !c.code) continue;
     try {
       await nds.setCheat(slot, true, c.code);
       slot++;

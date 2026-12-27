@@ -29,7 +29,7 @@
  * and `slot_N.lock`. The slots are read into memory at start, so listing them is
  * synchronous; every change is written through.
  */
-import { EnginePlayBase, EngineSDKBase, EventEmitter, } from './engine-specs.js';
+import { EnginePlayBase, EngineSDKBase, EventEmitter, } from '@wasm-gaming/engine-specs';
 import { createMgbaCore } from './mgba.core.js';
 import { MGBA_SPEC, MGBA_VIDEO, } from './mgba.options.js';
 export { DEFAULT_KEYMAP, DEFAULT_PADMAP } from './mgba.core.js';
@@ -134,6 +134,10 @@ export class MgbaPlay extends EnginePlayBase {
     /** The live settings (the options catalog); writes apply to the running game. */
     get settings() {
         return this.#requireCore().config;
+    }
+    /** Cheat codes for the running game; `supported` is false on wasm builds without the cheat shim. */
+    get cheats() {
+        return this.#requireCore().cheats;
     }
     /**
      * Rebind the handheld's controls: physical keys (`KeyboardEvent.code`) and gamepad

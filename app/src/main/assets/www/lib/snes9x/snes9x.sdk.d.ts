@@ -94,6 +94,8 @@ export declare class Snes9xPlay extends EnginePlayBase<Snes9xPayloads> {
     get pausedBy(): string | null;
     /** The live settings (the options catalog); writes apply to the running game. */
     get settings(): Snes9xCore['config'];
+    /** Cheat codes for the running game; `supported` is false on wasm builds without the cheat shim. */
+    get cheats(): Snes9xCore['cheats'];
     /**
      * Rebind the pad's controls: player 1's physical keys (`KeyboardEvent.code`) and every
      * pad's buttons (standard mapping). What is left out keeps its default. Live.

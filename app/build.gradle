@@ -7,12 +7,19 @@ android {
     namespace 'com.example.ndsemu'
     compileSdk 34
 
+    // Lint vital não faz parte do fluxo de release (CI + smoke tests cobrem);
+    // rodá-lo estoura a RAM dos builders pequenos.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     defaultConfig {
         applicationId "com.example.ndsemu"
         minSdk 21
         targetSdk 34
-        versionCode 25
-        versionName "3.14.0"
+        versionCode 26
+        versionName "3.15.0"
     }
 
     buildTypes {

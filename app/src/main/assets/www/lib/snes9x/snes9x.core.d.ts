@@ -49,6 +49,26 @@ export interface Snes9xControls {
  * (2 / 3) Y / X.
  */
 export declare const DEFAULT_PADMAP: Readonly<Record<Snes9xControl, number>>;
+/**
+ * Cheat codes for the running game, in Snes9x's text format: one or more
+ * `address=value` pairs joined by '+' (hex, e.g. "7e0000=09+7e0001=f0");
+ * conditional codes append "?condbyte". The core re-applies enabled codes to
+ * the running game every frame. Slot indices come from `add()`.
+ */
+export interface Snes9xCheats {
+    /** Whether the loaded wasm carries the cheat shim. */
+    readonly supported: boolean;
+    /** Number of registered cheats. */
+    count(): number;
+    /** Register a code; returns its slot, or -1 when the code does not parse. */
+    add(code: string, enabled?: boolean): number;
+    /** Enable or disable a registered cheat, live. */
+    setEnabled(slot: number, enabled: boolean): void;
+    /** Drop a cheat by slot. */
+    remove(slot: number): void;
+    /** Drop every cheat. */
+    clear(): void;
+}
 /** The running emulator, as `snes9x.sdk.ts` drives it. */
 export interface Snes9xCore {
     /** Live settings; writes apply to the running game. */
@@ -70,6 +90,8 @@ export interface Snes9xCore {
     persistSram(): Promise<boolean>;
     /** Rebind player 1's keys and every pad's buttons; what is not given keeps its default. Live. */
     setControls(controls: Snes9xControls): void;
+    /** Cheat codes — see {@link Snes9xCheats}. */
+    readonly cheats: Snes9xCheats;
     destroy(): Promise<void>;
 }
 export declare function createSnes9xCore(init: Snes9xCoreInit): Promise<Snes9xCore>;

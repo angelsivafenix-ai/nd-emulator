@@ -628,17 +628,30 @@ const Menu = {};
   };
 
   // ===== Cheats Menu =====
+
+  /** Rótulo + formato de código do sistema ativo (ou genérico sem jogo). */
+  const cheatSystemInfo = () => {
+    const sys = (window.WasmIntegration && WasmIntegration.system && WasmIntegration.system()) || null;
+    if (sys === 'nds') return { label: '(NDS)', type: 'Action Replay', hint: 'Palavras hex de 8 dígitos (quantidade par), ex: 02000100 12345678', placeholder: '02000100 12345678' };
+    if (sys === 'gba') return { label: '(GBA)', type: 'GameShark', hint: 'GameShark/VBA — ex: 0202641E 0047  ou  7E0000:09 (VBA)', placeholder: '0202641E 0047' };
+    if (sys === 'snes') return { label: '(SNES)', type: 'Snes9x', hint: 'Endereço=valor em hex, vários com + — ex: 7e0000=09+7e0001=f0', placeholder: '7e0000=09' };
+    return { label: '', type: 'Action Replay', hint: 'NDS: 02000100 12345678 · GBA: 0202641E 0047 · SNES: 7e0000=09 (carregue o jogo para gravar o sistema certo)', placeholder: '02000100 12345678' };
+  };
+
   Menu.showCheatMenu = function () {
     if (!$icons) return;
     $icons.innerHTML = '';
 
+    const sysInfo = cheatSystemInfo();
+
     // Título
     $icons.innerHTML = `
       <div style="grid-column: 1 / -1; text-align:center; padding: 10px 16px 4px; font-size: 14px; font-weight: bold; color: #333;">
-        🎯 Cheats / Códigos
+        🎯 Cheats / Códigos ${sysInfo.label}
       </div>
       <div style="grid-column: 1 / -1; text-align:center; font-size:9px; color:#666; padding:0 12px 8px;">
-        Cheats reais (Action Replay) valem para <b>NDS</b> (melonDS). GBA/SNES: ainda não suportados.
+        Cheats reais: <b>NDS</b> (Action Replay) · <b>GBA</b> (GameShark/VBA) · <b>SNES</b> (endereço=valor).<br>
+        Cada cheat vale para o sistema em que foi criado.
       </div>
     `;
 
@@ -666,7 +679,7 @@ const Menu = {};
         const statusText = cheat.enabled ? 'ATIVO' : 'INATIVO';
 
         el.innerHTML = `
-          <div style="font-size: 11px; font-weight: bold; color: #333; margin-bottom: 2px;">${cheat.name}</div>
+          <div style="font-size: 11px; font-weight: bold; color: #333; margin-bottom: 2px;">${cheat.name}${cheat.system && cheat.system !== 'any' ? ` <span style="font-size:8px;color:#1976d2;">[${String(cheat.system).toUpperCase()}]</span>` : ''}</div>
           <div style="font-size: 9px; color: #666; font-family: monospace; margin-bottom: 4px;">${cheat.code}</div>
           <div style="font-size: 8px; color: ${statusColor}; font-weight: bold; margin-bottom: 6px;">${statusText}</div>
           <div style="display:flex; gap: 4px;">
@@ -731,17 +744,18 @@ const Menu = {};
   };
 
   Menu.showCheatForm = function () {
+    const sysInfo = cheatSystemInfo();
     const overlay = document.createElement('div');
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:400;display:flex;align-items:center;justify-content:center;';
     overlay.innerHTML = `
       <div style="background:#e0e0e0;color:#222;padding:16px;border-radius:8px;width:min(440px,92%);font-family:'Courier New',monospace;max-height:88vh;overflow-y:auto;">
-        <h3 style="margin:0 0 12px;color:#d00;font-size:15px;">➕ Novo Cheat</h3>
+        <h3 style="margin:0 0 12px;color:#d00;font-size:15px;">➕ Novo Cheat ${sysInfo.label}</h3>
         <label style="display:block;font-size:11px;margin-bottom:2px;">Nome</label>
         <input id="cheat-f-name" type="text" placeholder="Vida Infinita" autocomplete="off"
           style="width:100%;box-sizing:border-box;padding:7px;margin-bottom:10px;font-family:inherit;border:1px solid #999;border-radius:4px;">
-        <label style="display:block;font-size:11px;margin-bottom:2px;">Código Action Replay</label>
-        <div style="font-size:9px;color:#666;margin-bottom:2px;">Palavras hex de 8 dígitos (quantidade par), ex: 02000100 12345678</div>
-        <textarea id="cheat-f-code" rows="3" placeholder="02000100 12345678" autocomplete="off"
+        <label style="display:block;font-size:11px;margin-bottom:2px;">Código ${sysInfo.type}</label>
+        <div style="font-size:9px;color:#666;margin-bottom:2px;">${sysInfo.hint}</div>
+        <textarea id="cheat-f-code" rows="3" placeholder="${sysInfo.placeholder}" autocomplete="off"
           style="width:100%;box-sizing:border-box;padding:7px;margin-bottom:10px;font-family:inherit;border:1px solid #999;border-radius:4px;"></textarea>
         <label style="display:block;font-size:11px;margin-bottom:2px;">Descrição (opcional)</label>
         <input id="cheat-f-desc" type="text" autocomplete="off"
@@ -763,7 +777,8 @@ const Menu = {};
         Core.toast('Preencha o nome e o código do cheat');
         return;
       }
-      Core.addCheat(name, code, desc, 'Action Replay');
+      const sys = (window.WasmIntegration && WasmIntegration.system && WasmIntegration.system()) || 'any';
+      Core.addCheat(name, code, desc, sysInfo.type, sys);
       Core.toast(`Cheat "${name}" adicionado — ative no menu`);
       close();
       Menu.showCheatMenu();

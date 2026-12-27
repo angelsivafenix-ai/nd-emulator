@@ -29,7 +29,7 @@
  * and `slot_N.lock`. The slots are read into memory at start, so listing them is
  * synchronous; every change is written through.
  */
-import { EnginePlayBase, EngineSDKBase, EventEmitter, } from './engine-specs.js';
+import { EnginePlayBase, EngineSDKBase, EventEmitter, } from '@wasm-gaming/engine-specs';
 import { createSnes9xCore } from './snes9x.core.js';
 import { SNES9X_SPEC, SNES9X_VIDEO, } from './snes9x.options.js';
 export { DEFAULT_KEYMAP, DEFAULT_PADMAP } from './snes9x.core.js';
@@ -125,6 +125,10 @@ export class Snes9xPlay extends EnginePlayBase {
     /** The live settings (the options catalog); writes apply to the running game. */
     get settings() {
         return this.#requireCore().config;
+    }
+    /** Cheat codes for the running game; `supported` is false on wasm builds without the cheat shim. */
+    get cheats() {
+        return this.#requireCore().cheats;
     }
     /**
      * Rebind the pad's controls: player 1's physical keys (`KeyboardEvent.code`) and every

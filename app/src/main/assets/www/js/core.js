@@ -629,13 +629,16 @@ const Core = {};
     }
   };
 
-  Core.addCheat = function (name, code, description, type = 'Action Replay') {
+  Core.addCheat = function (name, code, description, type = 'Action Replay', system = null) {
     const cheat = {
       id: Date.now(),
       name: name || 'Cheat sem nome',
       code: code || '----',
       description: description || '',
       type: type,
+      // Sistema para o qual o código foi criado ('nds'|'gba'|'snes'|'any');
+      // null = vale para todos (cheats antigos).
+      system: system,
       enabled: false,
       created: Date.now()
     };
@@ -667,12 +670,12 @@ const Core = {};
     return Core.cheats.filter((c) => c.enabled);
   };
 
-  // Repassa os cheats ativos ao núcleo real (melonDS Action Replay).
-  // GBA/SNES ainda não têm API de cheats nos SDKs — avisa via toast.
+  // Repassa os cheats ativos ao núcleo real (NDS: melonDS AR; GBA: mGBA
+  // GameShark/VBA; SNES: Snes9x address=value).
   Core.syncCheats = async function () {
     if (!window.WasmIntegration || !window.WasmIntegration.isActive()) return;
     if (!window.WasmIntegration.cheatsSupported || !window.WasmIntegration.cheatsSupported()) {
-      Core.toast('Cheats reais: apenas NDS (melonDS) por enquanto');
+      Core.toast('Carregue um jogo para aplicar cheats');
       return;
     }
     try {

@@ -41,6 +41,25 @@ export interface MgbaControls {
 }
 /** Default gamepad buttons (standard mapping) per control. */
 export declare const DEFAULT_PADMAP: Readonly<Record<MgbaControl, number>>;
+/**
+ * Cheat codes for the running game (GameShark, VBA `address:value` and
+ * codebreaker formats, autodetected by the core). Slot indices come from
+ * `add()`; enabling applies the code to the running game immediately.
+ */
+export interface MgbaCheats {
+    /** Whether the loaded wasm carries the cheat shim. */
+    readonly supported: boolean;
+    /** Number of registered cheats. */
+    count(): number;
+    /** Register a code; returns its slot, or -1 when the code does not parse. */
+    add(code: string, enabled?: boolean): number;
+    /** Enable or disable a registered cheat, live. */
+    setEnabled(slot: number, enabled: boolean): void;
+    /** Drop a cheat by slot. */
+    remove(slot: number): void;
+    /** Drop every cheat. */
+    clear(): void;
+}
 /** The running emulator, as `mgba.sdk.ts` drives it. */
 export interface MgbaCore {
     /** Live settings; writes apply to the running game. */
@@ -63,6 +82,8 @@ export interface MgbaCore {
     persistSram(): Promise<boolean>;
     /** Rebind keys and gamepad buttons; what is not given keeps its default. Live. */
     setControls(controls: MgbaControls): void;
+    /** Cheat codes — see {@link MgbaCheats}. */
+    readonly cheats: MgbaCheats;
     destroy(): Promise<void>;
 }
 export declare function createMgbaCore(init: MgbaCoreInit): Promise<MgbaCore>;

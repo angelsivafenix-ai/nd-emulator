@@ -97,6 +97,8 @@ export declare class MgbaPlay extends EnginePlayBase<MgbaPayloads> {
     get system(): 'gba' | 'gb';
     /** The live settings (the options catalog); writes apply to the running game. */
     get settings(): MgbaCore['config'];
+    /** Cheat codes for the running game; `supported` is false on wasm builds without the cheat shim. */
+    get cheats(): MgbaCore['cheats'];
     /**
      * Rebind the handheld's controls: physical keys (`KeyboardEvent.code`) and gamepad
      * buttons (standard mapping) per control. What is left out keeps its default. Live.
