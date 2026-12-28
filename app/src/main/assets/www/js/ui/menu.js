@@ -980,6 +980,17 @@ const Menu = {};
       </div>
     `;
 
+    // Backup completo (cheats/config/saves da bateria)
+    $icons.innerHTML += `
+      <div class="menu-icon setting-item" id="setting-backup" style="width:100%; height:70px; flex-direction:row; justify-content:space-between; align-items:center; padding:0 16px; cursor:pointer;">
+        <div style="flex:1; font-size:12px; color:#333;">
+          <div style="font-weight:bold;">💾 Backup completo</div>
+          <div style="font-size:10px; color:#666;">Exportar/importar cheats, configs e saves</div>
+        </div>
+        <div style="font-size:16px; color:#999;">›</div>
+      </div>
+    `;
+
     // Botão voltar
     const back = document.createElement('div');
     back.className = 'menu-icon';
@@ -994,6 +1005,11 @@ const Menu = {};
 
     // Event listeners
     setTimeout(() => {
+      const backupBtn = document.getElementById('setting-backup');
+      if (backupBtn) {
+        backupBtn.addEventListener('click', () => Menu.showBackupMenu());
+      }
+
       const audioBtn = document.getElementById('setting-audio');
       if (audioBtn) {
         audioBtn.addEventListener('click', () => {

@@ -849,6 +849,50 @@ W.listStates = async () => {
 /** ROM ativa atual ({name, type} ou null). */
 W.currentRom = () => currentRom;
 
+/* --- Backup completo: dump/restore dos saves da bateria ------------ */
+
+/** Todos os saves da bateria NDS (IndexedDB): {key: Uint8Array}. */
+W.dumpNdsSaves = async () => {
+  try {
+    const db = await openSaveDb();
+    return await new Promise((resolve) => {
+      const out = {};
+      const tx = db.transaction('saves', 'readonly');
+      const req = tx.objectStore('saves').openCursor();
+      req.onsuccess = () => {
+        const cur = req.result;
+        if (!cur) { resolve(out); return; }
+        let v = cur.value;
+        if (v && !(v instanceof Uint8Array)) v = new Uint8Array(v);
+        if (v && v.length) out[String(cur.key)] = v;
+        cur.continue();
+      };
+      req.onerror = () => resolve(out);
+    });
+  } catch { return {}; }
+};
+
+/** Restaura saves da bateria NDS a partir de {key: Uint8Array}. */
+W.restoreNdsSaves = async (map) => {
+  for (const [key, bytes] of Object.entries(map || {})) {
+    let v = bytes;
+    if (!(v instanceof Uint8Array)) v = new Uint8Array(v);
+    await savePut(key, v);
+  }
+};
+
+/** Lê <storagePath>/sram.bin (GBA/SNES); null se não existir. */
+W.readSramFile = async (storagePath) => {
+  try { return await readOpfsSram(storagePath); } catch { return null; }
+};
+
+/** Escreve <storagePath>/sram.bin (GBA/SNES). */
+W.writeSramFile = async (storagePath, bytes) => {
+  let v = bytes;
+  if (!(v instanceof Uint8Array)) v = new Uint8Array(v);
+  await writeOpfsSram(storagePath, v);
+};
+
 async function readOpfsSram(storagePath) {
   if (!navigator.storage || !navigator.storage.getDirectory) return null;
   try {
