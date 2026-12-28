@@ -133,8 +133,9 @@ const Core = {};
   // Mapeia identificadores de gamepad para teclas do emulador (configurável pelo usuário)
   function resolveGamepadKey(rawKey) {
     if (!rawKey || !rawKey.startsWith('GAMEPAD_')) return rawKey;
-    if (window.Menu && window.Menu.controllerMap) {
-      const mapped = window.Menu.controllerMap[rawKey];
+    // NB: Menu é um const de topo (não fica em window) — usar typeof
+    if (typeof Menu !== 'undefined' && Menu.controllerMap) {
+      const mapped = Menu.controllerMap[rawKey];
       if (mapped) return mapped;
     }
     return rawKey;
@@ -226,8 +227,11 @@ const Core = {};
       Core.pausedForMenu = true;
       Core.updateMenuStatus('Jogo pausado');
       menu.classList.remove('hidden');
-      if (window.Menu && Menu.renderSystemIcons) Menu.renderSystemIcons();
-      if (window.Menu && Menu.focusFirst) Menu.focusFirst();
+      // NB: Menu é um const de topo (não fica em window) — usar typeof.
+      // Sem isto o menu de pausa mostrava os ícones do menu principal
+      // (parecia que o jogo tinha saído — bug do v3.15.x).
+      if (typeof Menu !== 'undefined' && Menu.renderSystemIcons) Menu.renderSystemIcons();
+      if (typeof Menu !== 'undefined' && Menu.focusFirst) Menu.focusFirst();
     } else {
       Core.resumeFromMenu();
     }

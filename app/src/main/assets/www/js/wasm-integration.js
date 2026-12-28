@@ -288,7 +288,8 @@ async function startNdsSimple(romBytes, saveKey) {
 
   // Reaplica cheats ativos do app
   try {
-    const cheats = (window.Core && window.Core.getCheats) ? window.Core.getCheats() : [];
+    // NB: Core é um const de topo (não fica em window) — usar typeof
+    const cheats = (typeof Core !== 'undefined' && Core.getCheats) ? Core.getCheats() : [];
     if (cheats.some((c) => c.enabled)) {
       await W.syncCheats(cheats);
     }
@@ -372,7 +373,8 @@ async function startNds(rom) {
 
   // Reaplica cheats ativos do app (não derruba o jogo se um código falhar)
   try {
-    const cheats = (window.Core && window.Core.getCheats) ? window.Core.getCheats() : [];
+    // NB: Core é um const de topo (não fica em window) — usar typeof
+    const cheats = (typeof Core !== 'undefined' && Core.getCheats) ? Core.getCheats() : [];
     if (cheats.some((c) => c.enabled)) {
       await W.syncCheats(cheats);
       console.log('[WasmIntegration] cheats ativos reaplicados');
@@ -441,7 +443,7 @@ async function startSnes(rom) {
   updateFfwdButton();
   // Reaplica cheats ativos do app (Snes9x address=value)
   try {
-    const cheats = (window.Core && Core.getCheats) ? Core.getCheats() : [];
+    const cheats = (typeof Core !== 'undefined' && Core.getCheats) ? Core.getCheats() : [];
     if (cheats.some((c) => c.enabled)) await W.syncCheats(cheats);
   } catch (e) {
     console.warn('[WasmIntegration] falha ao reaplicar cheats SNES:', e.message);
@@ -504,7 +506,7 @@ async function startGba(rom) {
   updateFfwdButton();
   // Reaplica cheats ativos do app (mGBA GameShark/VBA)
   try {
-    const cheats = (window.Core && Core.getCheats) ? Core.getCheats() : [];
+    const cheats = (typeof Core !== 'undefined' && Core.getCheats) ? Core.getCheats() : [];
     if (cheats.some((c) => c.enabled)) await W.syncCheats(cheats);
   } catch (e) {
     console.warn('[WasmIntegration] falha ao reaplicar cheats GBA:', e.message);
