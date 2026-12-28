@@ -29,7 +29,7 @@
  * and `slot_N.lock`. The slots are read into memory at start, so listing them is
  * synchronous; every change is written through.
  */
-import { EnginePlayBase, EngineSDKBase, EventEmitter, } from '@wasm-gaming/engine-specs';
+import { EnginePlayBase, EngineSDKBase, EventEmitter, } from './engine-specs.js';
 import { createSnes9xCore } from './snes9x.core.js';
 import { SNES9X_SPEC, SNES9X_VIDEO, } from './snes9x.options.js';
 export { DEFAULT_KEYMAP, DEFAULT_PADMAP } from './snes9x.core.js';

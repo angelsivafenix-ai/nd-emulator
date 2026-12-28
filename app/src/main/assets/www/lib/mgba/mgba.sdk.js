@@ -29,7 +29,7 @@
  * and `slot_N.lock`. The slots are read into memory at start, so listing them is
  * synchronous; every change is written through.
  */
-import { EnginePlayBase, EngineSDKBase, EventEmitter, } from '@wasm-gaming/engine-specs';
+import { EnginePlayBase, EngineSDKBase, EventEmitter, } from './engine-specs.js';
 import { createMgbaCore } from './mgba.core.js';
 import { MGBA_SPEC, MGBA_VIDEO, } from './mgba.options.js';
 export { DEFAULT_KEYMAP, DEFAULT_PADMAP } from './mgba.core.js';
