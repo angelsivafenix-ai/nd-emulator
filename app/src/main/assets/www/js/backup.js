@@ -2,7 +2,7 @@
    NDS Emulator — Backup completo
    Exporta/importa um arquivo único (.json) com:
    - localStorage: cheats, configurações, travas de slot, histórico, último jogo
-   - Saves da bateria NDS (IndexedDB 'ndsemu_saves')
+   - Saves da bateria NDS e N64 (IndexedDB 'ndsemu_saves')
    - SRAM da bateria GBA/SNES (OPFS mgba/ndsemu/sram.bin, snes9x/ndsemu/sram.bin)
    Save states NÃO vão no backup (são regeneráveis e grandes) — continuam
    no aparelho.

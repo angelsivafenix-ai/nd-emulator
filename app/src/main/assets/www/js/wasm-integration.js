@@ -723,7 +723,7 @@ async function stateListAll() {
 
 W.ready = true;
 
-W.canHandle = (type) => W.ready && (type === 'nds' || type === 'gba' || type === 'gbc' || type === 'gb' || type === 'snes');
+W.canHandle = (type) => W.ready && (type === 'nds' || type === 'gba' || type === 'gbc' || type === 'gb' || type === 'snes' || type === 'n64');
 
 W.pause = () => {
   try { if (ndsPlayer) ndsPlayer.pause(); } catch {}
@@ -925,7 +925,7 @@ W.syncCheats = async (cheats) => {
 
 /** Lista os slots: [{ slot, romName, timestamp, size, thumb, locked }] */
 W.listStates = async () => {
-  if (activeSystem === 'nds') {
+  if (activeSystem === 'nds' || activeSystem === 'n64') {
     const list = await stateListAll();
     return list.map((x) => ({ ...x, locked: isStateLocked(x.slot) }));
   }
