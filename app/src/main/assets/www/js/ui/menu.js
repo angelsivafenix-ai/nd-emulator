@@ -630,6 +630,9 @@ const Menu = {};
   // ===== Cheats Menu =====
 
   /** Rótulo + formato de código do sistema ativo (ou genérico sem jogo). */
+  // Toggle do menu de cheats: false = só do jogo/sistema atual; true = todos
+  let cheatShowAll = false;
+
   const cheatSystemInfo = () => {
     const sys = (window.WasmIntegration && WasmIntegration.system && WasmIntegration.system()) || null;
     if (sys === 'nds') return { label: '(NDS)', type: 'Action Replay', hint: 'Palavras hex de 8 dígitos (quantidade par), ex: 02000100 12345678', placeholder: '02000100 12345678' };
@@ -655,13 +658,49 @@ const Menu = {};
       </div>
     `;
 
-    const cheats = Core.getCheats();
+    // Filtragem por jogo: com um jogo carregado, mostra só os cheats do
+    // sistema atual (ou sem marcação) e os marcados para a ROM atual.
+    // "Ver todos" alterna a lista completa.
+    const W = window.WasmIntegration;
+    const sys = (W && W.system && W.system()) || null;
+    const curRom = (W && W.currentRom && W.currentRom()) || null;
+    const all = Core.getCheats();
+    const cheats = (cheatShowAll || !sys) ? all : all.filter((c) => {
+      if (c.system && c.system !== 'any' && c.system !== sys) return false;
+      if (c.rom && curRom && c.rom !== curRom.name) return false;
+      return true;
+    });
 
-    if (!cheats.length) {
+    // Linha de ações: exportar/importar/copiar + toggle "ver todos"
+    const actions = document.createElement('div');
+    actions.style.cssText = 'grid-column: 1 / -1; display:flex; gap:6px; justify-content:center; padding:0 8px 8px; flex-wrap:wrap;';
+    const mkAct = (label, fn) => {
+      const b = document.createElement('div');
+      b.style.cssText = 'font-size:9px; color:#2196f3; border:1px solid #90caf9; border-radius:10px; padding:4px 10px; cursor:pointer; background:#fff;';
+      b.textContent = label;
+      b.addEventListener('click', fn);
+      actions.appendChild(b);
+    };
+    mkAct('⬇️ Exportar', () => Menu.exportCheats());
+    mkAct('⬆️ Importar', () => { Core.toast('Escolha o arquivo de cheats…'); window.Android.importSave('window.CheatTools.onImport'); });
+    mkAct('📋 Copiar', () => Menu.copyCheats());
+    if (sys && all.length !== cheats.length) {
+      mkAct(cheatShowAll ? '🔍 Só do jogo atual' : `📋 Ver todos (${all.length})`, () => { cheatShowAll = !cheatShowAll; Menu.showCheatMenu(); });
+    }
+    $icons.appendChild(actions);
+
+    if (!all.length) {
       $icons.innerHTML += `
         <div style="grid-column: 1 / -1; text-align:center; color:#666; font-size:12px; padding: 20px;">
           Nenhum codigo cadastrado<br>
           Toque em "Adicionar" para criar um novo cheat
+        </div>
+      `;
+    } else if (!cheats.length) {
+      $icons.innerHTML += `
+        <div style="grid-column: 1 / -1; text-align:center; color:#666; font-size:12px; padding: 20px;">
+          Nenhum cheat para este jogo/sistema<br>
+          (há ${all.length} cadastrados — use "Ver todos")
         </div>
       `;
     } else {
@@ -679,7 +718,7 @@ const Menu = {};
         const statusText = cheat.enabled ? 'ATIVO' : 'INATIVO';
 
         el.innerHTML = `
-          <div style="font-size: 11px; font-weight: bold; color: #333; margin-bottom: 2px;">${cheat.name}${cheat.system && cheat.system !== 'any' ? ` <span style="font-size:8px;color:#1976d2;">[${String(cheat.system).toUpperCase()}]</span>` : ''}</div>
+          <div style="font-size: 11px; font-weight: bold; color: #333; margin-bottom: 2px;">${cheat.name}${cheat.system && cheat.system !== 'any' ? ` <span style="font-size:8px;color:#1976d2;">[${String(cheat.system).toUpperCase()}]</span>` : ''}${cheat.rom ? ` <span style="font-size:8px;color:#7b1fa2;" title="${String(cheat.rom).replace(/"/g, '&quot;')}">🎮${String(cheat.rom).replace(/</g, '&lt;').slice(0, 14)}</span>` : ''}</div>
           <div style="font-size: 9px; color: #666; font-family: monospace; margin-bottom: 4px;">${cheat.code}</div>
           <div style="font-size: 8px; color: ${statusColor}; font-weight: bold; margin-bottom: 6px;">${statusText}</div>
           <div style="display:flex; gap: 4px;">
@@ -737,6 +776,87 @@ const Menu = {};
     }, 50);
   };
 
+  // ===== Cheats: exportar / copiar / importar =====
+
+  /** Texto legível da lista (um cheat por linha) — p/ copiar/compartilhar. */
+  const cheatsToText = () => {
+    const lines = ['# Cheats do NDS Emulator (nome | sistema | jogo | código)'];
+    for (const c of Core.getCheats()) {
+      lines.push(`${c.name} | ${c.system || 'any'}${c.rom ? ' | ' + c.rom : ''} | ${c.code}${c.enabled ? ' (ativo)' : ''}`);
+    }
+    return lines.join('\n');
+  };
+
+  Menu.copyCheats = function () {
+    const text = cheatsToText();
+    if (window.Android && window.Android.copyText) {
+      window.Android.copyText(text);
+      Core.toast('Lista de cheats copiada ✓');
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        () => Core.toast('Lista de cheats copiada ✓'),
+        () => Core.toast('Não foi possível copiar')
+      );
+    } else {
+      Core.toast('Não foi possível copiar');
+    }
+  };
+
+  Menu.exportCheats = function () {
+    if (!window.Android || !window.Android.exportSaveB64) {
+      Core.toast('Exportar requer o app nativo (use 📋 Copiar)');
+      return;
+    }
+    try {
+      const json = JSON.stringify(Core.getCheats(), null, 1);
+      Core.toast('Escolha onde salvar a lista de cheats…');
+      window.Android.exportSaveB64(bytesToB64(new TextEncoder().encode(json)), 'cheats.ndsemu.json', 'window.CheatTools.onExport');
+    } catch (e) {
+      Core.toast('Erro ao exportar: ' + (e.message || e));
+    }
+  };
+
+  window.CheatTools = {
+    onExport: function (res) {
+      if (res && res.ok) Core.toast('Cheats exportados ✓');
+      else Core.toast('Exportação falhou/cancelada' + (res && res.error ? ': ' + res.error : ''));
+    },
+    onImport: async function (res) {
+      try {
+        if (!res || !res.ok) { Core.toast('Importação cancelada'); return; }
+        const list = JSON.parse(new TextDecoder().decode(b64ToBytes(res.b64)));
+        if (!Array.isArray(list)) throw new Error('formato inválido');
+        // Merge: adiciona os que não existem (mesmo nome+código), sem
+        // duplicar nem mexer nos já cadastrados.
+        const have = new Set(Core.getCheats().map((c) => c.name + '|' + c.code));
+        let added = 0;
+        for (const c of list) {
+          if (!c || typeof c.code !== 'string' || !c.code) continue;
+          const key = (c.name || 'Cheat') + '|' + c.code;
+          if (have.has(key)) continue;
+          have.add(key);
+          Core.cheats.push({
+            id: Date.now() + added,
+            name: c.name || 'Cheat sem nome',
+            code: c.code,
+            description: c.description || '',
+            type: c.type || 'Action Replay',
+            system: c.system || null,
+            rom: c.rom || null,
+            enabled: false, // importado vem desativado (segurança)
+            created: Date.now(),
+          });
+          added++;
+        }
+        Core.saveCheats();
+        Core.toast(added ? `${added} cheat(s) importado(s) ✓` : 'Nenhum cheat novo (todos já existiam)');
+        Menu.showCheatMenu();
+      } catch (e) {
+        Core.toast('Erro ao importar: ' + (e.message || e));
+      }
+    },
+  };
+
   // Formulário HTML de novo cheat (prompt() nativo não funciona no WebView
   // sem onJsPrompt — e o fluxo de 4 prompts sequenciais era péssimo anyway)
   Menu.addCheatDialog = function () {
@@ -778,7 +898,9 @@ const Menu = {};
         return;
       }
       const sys = (window.WasmIntegration && WasmIntegration.system && WasmIntegration.system()) || 'any';
-      Core.addCheat(name, code, desc, sysInfo.type, sys);
+      // Cheat "por jogo": marca com a ROM atual (se um jogo estiver carregado)
+      const curRom = (window.WasmIntegration && WasmIntegration.currentRom && WasmIntegration.currentRom()) || null;
+      Core.addCheat(name, code, desc, sysInfo.type, sys, curRom ? curRom.name : null);
       Core.toast(`Cheat "${name}" adicionado — ative no menu`);
       close();
       Menu.showCheatMenu();

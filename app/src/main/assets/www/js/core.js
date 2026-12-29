@@ -648,7 +648,7 @@ const Core = {};
     }
   };
 
-  Core.addCheat = function (name, code, description, type = 'Action Replay', system = null) {
+  Core.addCheat = function (name, code, description, type = 'Action Replay', system = null, rom = null) {
     const cheat = {
       id: Date.now(),
       name: name || 'Cheat sem nome',
@@ -658,6 +658,9 @@ const Core = {};
       // Sistema para o qual o código foi criado ('nds'|'gba'|'snes'|'any');
       // null = vale para todos (cheats antigos).
       system: system,
+      // ROM específica (nome do arquivo) — cheat "por jogo"; null = vale
+      // para qualquer jogo do sistema.
+      rom: rom,
       enabled: false,
       created: Date.now()
     };
