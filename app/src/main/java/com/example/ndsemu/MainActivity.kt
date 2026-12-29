@@ -69,12 +69,12 @@ class MainActivity : AppCompatActivity() {
     data class RomEntry(val name: String, val uri: Uri, val coverUri: Uri? = null)
     private var pendingFolderCallback: String? = null
 
-    private val ROM_EXTENSIONS = setOf("nds", "gba", "gbc", "gb", "sfc", "smc", "fig", "swc", "zip")
+    private val ROM_EXTENSIONS = setOf("nds", "gba", "gbc", "gb", "sfc", "smc", "fig", "swc", "n64", "z64", "v64", "zip")
 
     // Configuração do repositório para update checker
     private val GITHUB_OWNER = "angelsivafenix-ai"
     private val GITHUB_REPO = "nd-emulator"
-    private val CURRENT_VERSION_NAME = "3.18.0"
+    private val CURRENT_VERSION_NAME = "3.19.0"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

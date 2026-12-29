@@ -697,7 +697,8 @@ const Core = {};
   Core.syncCheats = async function () {
     if (!window.WasmIntegration || !window.WasmIntegration.isActive()) return;
     if (!window.WasmIntegration.cheatsSupported || !window.WasmIntegration.cheatsSupported()) {
-      Core.toast('Carregue um jogo para aplicar cheats');
+      const sys = window.WasmIntegration.system ? window.WasmIntegration.system() : null;
+      Core.toast(sys === 'n64' ? 'Cheats ainda não suportados para N64' : 'Carregue um jogo para aplicar cheats');
       return;
     }
     try {

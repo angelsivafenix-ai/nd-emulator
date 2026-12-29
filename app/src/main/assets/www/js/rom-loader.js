@@ -21,16 +21,23 @@ const RomLoader = {};
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {
-        const buffer = new Uint8Array(e.target.result);
+        // try/catch: parseRom lança em formatos não suportados — sem isso o
+        // throw morre dentro do onload e a Promise NUNCA settle (o loader
+        // trava em "Carregando ROM..." em vez de mostrar o erro).
+        try {
+          const buffer = new Uint8Array(e.target.result);
 
-        // Se for um ZIP, lista os ROMs dentro
-        if (isZipBuffer(buffer)) {
-          resolveZip(buffer, file.name).then(resolve).catch(reject);
-          return;
+          // Se for um ZIP, lista os ROMs dentro
+          if (isZipBuffer(buffer)) {
+            resolveZip(buffer, file.name).then(resolve).catch(reject);
+            return;
+          }
+
+          const rom = parseRom(file.name, buffer);
+          resolve(rom);
+        } catch (err) {
+          reject(err);
         }
-
-        const rom = parseRom(file.name, buffer);
-        resolve(rom);
       };
       reader.onerror = () => reject(new Error('Não foi possível ler o arquivo'));
       reader.readAsArrayBuffer(file);
@@ -51,13 +58,14 @@ const RomLoader = {};
           if (zipEntry.dir) return;
           const ext = relativePath.split('.').pop().toLowerCase();
           if (ext === 'nds' || ext === 'gba' || ext === 'gbc' || ext === 'gb' ||
-              ext === 'sfc' || ext === 'smc' || ext === 'fig' || ext === 'swc') {
+              ext === 'sfc' || ext === 'smc' || ext === 'fig' || ext === 'swc' ||
+              ext === 'n64' || ext === 'z64' || ext === 'v64') {
             romFiles.push({ name: relativePath, entry: zipEntry });
           }
         });
 
         if (romFiles.length === 0) {
-          reject(new Error('Nenhuma ROM (.nds, .gba, .gbc, .gb, .sfc, .smc) encontrada no ZIP'));
+          reject(new Error('Nenhuma ROM (.nds, .gba, .gbc, .gb, .sfc, .smc, .n64) encontrada no ZIP'));
           return;
         }
 
@@ -119,19 +127,28 @@ const RomLoader = {};
       return { name, buffer, type, info };
     }
 
+    // --- Nintendo 64 ---
+    if (ext === 'n64' || ext === 'z64' || ext === 'v64') {
+      type = 'n64';
+      info.title = name.replace(/\.[^/.]+$/, '');
+      info.code = '----';
+      info.region = '???';
+      info.type = 'n64';
+      return { name, buffer, type, info };
+    }
+
     // --- Formatos NÃO suportados: falha clara em vez de o sniff de magic
     // bytes classificar errado (ex: .nes virava "GB" e o mGBA tentava
     // dar boot na imagem NES como se fosse lixo) ---
     const UNSUPPORTED_EXTS = {
       nes: 'Nintendo NES', fds: 'Famicom Disk System', unf: 'NES (Universal)',
-      n64: 'Nintendo 64', z64: 'Nintendo 64', v64: 'Nintendo 64',
       md: 'Mega Drive/Genesis', gen: 'Mega Drive/Genesis', sms: 'Master System',
       gg: 'Game Gear', cue: 'CD (Cue Sheet)', iso: 'CD/ISO', pbp: 'PSP',
     };
     if (UNSUPPORTED_EXTS[ext]) {
       throw new Error(
         ext.toUpperCase() + ' não é suportado (' + UNSUPPORTED_EXTS[ext] + ').\n\n' +
-        'Suportado: NDS (.nds), GBA/GBC/GB (.gba/.gbc/.gb) e SNES (.sfc/.smc/.fig/.swc). ZIP também funciona.'
+        'Suportado: NDS (.nds), GBA/GBC/GB (.gba/.gbc/.gb), SNES (.sfc/.smc/.fig/.swc) e N64 (.n64/.z64/.v64). ZIP também funciona.'
       );
     }
 
@@ -167,6 +184,21 @@ const RomLoader = {};
     }
 
     // --- Magic bytes (fallback só p/ arquivos sem extensão confiável) ---
+    // --- Nintendo 64 (antes do NDS: o header do N64 casaria com o sniff NDS) ---
+    // z64 (big-endian): 80 37 12 40 · v64/n64 (little-endian): 37 80 40 12
+    if (buffer.length >= 4) {
+      const m0 = buffer[0], m1 = buffer[1], m2 = buffer[2], m3 = buffer[3];
+      if ((m0 === 0x80 && m1 === 0x37 && m2 === 0x12 && m3 === 0x40) ||
+          (m0 === 0x37 && m1 === 0x80 && m2 === 0x40 && m3 === 0x12)) {
+        type = 'n64';
+        info.title = name.replace(/\.[^/.]+$/, '') || 'N64 Game';
+        info.code = '----';
+        info.region = '???';
+        info.type = 'n64';
+        return { name, buffer, type, info };
+      }
+    }
+
     // --- Nintendo DS ---
     if (buffer.length > 0x150) {
       const titleBytes = buffer.slice(0x0C, 0x10);

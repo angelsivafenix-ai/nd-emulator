@@ -16,6 +16,7 @@ let ndsPlayer = null;      // VideoPlayer (melonDS, threads — exige SAB)
 let ndsSimple = null;      // driver sem threads (melonds-nt) — WebViews sem SAB
 let gbaPlay = null;        // MgbaPlay (mGBA)
 let snesPlay = null;       // Snes9xPlay (Snes9x)
+let n64Player = null;      // N64Wasm (ParaLLEl N64)
 let activeSystem = null;   // 'nds' | 'gba' | 'snes'
 let detachers = [];        // funções de limpeza de input/listeners
 
@@ -511,6 +512,47 @@ const GBA_KEYMAP = {
   GAMEPAD_START: 'Enter', GAMEPAD_SELECT: 'ShiftRight',
 };
 
+/* ------------------------------------------------------------------ */
+/* N64 — N64Wasm (ParaLLEl N64 em WASM)                               */
+/* ------------------------------------------------------------------ */
+
+async function startN64(rom) {
+  const buffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
+  const romBytes = new Uint8Array(buffer);
+
+  // O glue do N64Wasm usa o canvas de id 'canvas' (hardcoded)
+  const mountDiv = mountStage('top');
+  if (!mountDiv) throw new Error('Tela superior não encontrada');
+  setBottomScreenVisible(false);
+
+  const canvas = document.createElement('canvas');
+  canvas.id = 'canvas';
+  canvas.width = 640;
+  canvas.height = 480;
+  canvas.style.cssText = 'width:100%;height:100%;object-fit:contain;background:#000;display:block;';
+  mountDiv.innerHTML = '';
+  mountDiv.appendChild(canvas);
+
+  const saved = await saveGet('n64:' + rom.name);
+  const { createN64 } = await import('./n64.js');
+  const player = await createN64({
+    canvas,
+    romBytes,
+    saveBytes: saved,
+    onStatus: (m) => { if (m && m.level === 'err') console.warn('[N64]', m.text); },
+    // O núcleo auto-salva a SRAM nos save points → persiste no IndexedDB
+    onSramReady: (bytes) => {
+      try { savePut('n64:' + rom.name, bytes); } catch (e) { /* não bloqueia */ }
+    },
+  });
+  n64Player = player;
+  activeSystem = 'n64';
+
+  player.start();
+  W.applyAudioSettings();
+  updateFfwdButton(); // FF é só do NDS — some no N64
+}
+
 async function startGba(rom) {
   const buffer = rom.buffer instanceof ArrayBuffer ? rom.buffer : rom.buffer.buffer;
 
@@ -688,6 +730,7 @@ W.pause = () => {
   try { if (ndsSimple) ndsSimple.pause(); } catch {}
   try { if (gbaPlay) gbaPlay.pause('menu'); } catch {}
   try { if (snesPlay) snesPlay.pause('menu'); } catch {}
+  try { if (n64Player) n64Player.pause(); } catch {}
 };
 
 W.resume = () => {
@@ -695,6 +738,7 @@ W.resume = () => {
   try { if (ndsSimple) ndsSimple.resume(); } catch {}
   try { if (gbaPlay) gbaPlay.resume('menu'); } catch {}
   try { if (snesPlay) snesPlay.resume('menu'); } catch {}
+  try { if (n64Player) n64Player.resume(); } catch {}
 };
 
 /** Salva o estado no slot (1-4), com miniatura. Retorna true em sucesso. */
@@ -724,6 +768,16 @@ W.saveState = async (slot) => {
     await snesPlay.states.save(slot - 1, thumb ? { thumbnail: thumb } : undefined);
     return true;
   }
+  if (activeSystem === 'n64' && n64Player) {
+    // Canvas WebGL sem preserveDrawingBuffer: snapshot confiável não é possível
+    const bytes = n64Player.saveState();
+    await statePut(slot, bytes, {
+      romName: currentRom ? currentRom.name : '?',
+      timestamp: Date.now(),
+      thumb: null,
+    });
+    return true;
+  }
   return false;
 };
 
@@ -742,12 +796,17 @@ W.loadState = async (slot) => {
   if (activeSystem === 'snes' && snesPlay) {
     return !!(await snesPlay.states.load(slot - 1));
   }
+  if (activeSystem === 'n64' && n64Player) {
+    const rec = await stateGet(slot);
+    if (!rec) return false;
+    return n64Player.loadState(rec.bytes);
+  }
   return false;
 };
 
 W.deleteState = async (slot) => {
   if (isStateLocked(slot)) throw new Error('Slot ' + slot + ' bloqueado (🔒) — desbloqueie para excluir');
-  if (activeSystem === 'nds') { await stateDel(slot); return; }
+  if (activeSystem === 'nds' || activeSystem === 'n64') { await stateDel(slot); return; }
   if (activeSystem === 'gba' && gbaPlay) { await gbaPlay.states.remove(slot - 1); }
   if (activeSystem === 'snes' && snesPlay) { await snesPlay.states.remove(slot - 1); }
 };
@@ -776,6 +835,7 @@ W.setVolume = function (v) {
   try { if (ndsSimple) ndsSimple.setVolume(W._volume); } catch (e) {}
   try { if (gbaPlay) gbaPlay.settings.write('volume', W._volume); } catch (e) {}
   try { if (snesPlay) snesPlay.settings.write('volume', W._volume); } catch (e) {}
+  try { if (n64Player) n64Player.setVolume(W._volume); } catch (e) {}
 };
 
 W.setMuted = function (muted) {
@@ -783,6 +843,7 @@ W.setMuted = function (muted) {
   try { if (ndsSimple) ndsSimple.setMuted(muted); } catch (e) {}
   try { if (gbaPlay) gbaPlay.settings.write('volume', muted ? 0 : W._volume); } catch (e) {}
   try { if (snesPlay) snesPlay.settings.write('volume', muted ? 0 : W._volume); } catch (e) {}
+  try { if (n64Player) n64Player.setMuted(muted); } catch (e) {}
 };
 
 // Fast-forward: só o melonDS expõe controle de velocidade
@@ -972,6 +1033,17 @@ W.getBatterySave = async () => {
     if (!currentRom) return null;
     return await saveGet('nds:' + currentRom.name);
   }
+  if (activeSystem === 'n64') {
+    if (!currentRom) return null;
+    // Prefere a SRAM viva do núcleo (pode haver save point não persistido)
+    try {
+      if (n64Player) {
+        const live = n64Player.exportSram();
+        if (live && live.length) return live;
+      }
+    } catch (e) { /* cai no persistido */ }
+    return await saveGet('n64:' + currentRom.name);
+  }
   const play = gbaPlay || snesPlay;
   if (!play || !play.storagePath) return null;
   return await readOpfsSram(play.storagePath);
@@ -997,6 +1069,12 @@ W.importBatterySave = async (bytes) => {
         return 'live';
       } catch (e) { /* aplica no próximo carregamento */ }
     }
+    return 'reload';
+  }
+  if (activeSystem === 'n64') {
+    if (!currentRom) throw new Error('nenhum jogo N64 carregado');
+    await savePut('n64:' + currentRom.name, bytes);
+    // O núcleo lê game.sra só no boot — precisa recarregar o jogo
     return 'reload';
   }
   const play = gbaPlay || snesPlay;
@@ -1040,6 +1118,8 @@ W.start = async (rom) => {
     await startNds(rom);
   } else if (rom.type === 'snes') {
     await startSnes(rom);
+  } else if (rom.type === 'n64') {
+    await startN64(rom);
   } else {
     await startGba(rom);
   }
@@ -1056,6 +1136,8 @@ W.stop = async () => {
   gbaPlay = null;
   try { if (snesPlay) await snesPlay.destroy(); } catch {}
   snesPlay = null;
+  try { if (n64Player) n64Player.dispose(); } catch {}
+  n64Player = null;
   activeSystem = null;
   // Remove os palcos dos SDKs e devolve as telas ao core.js (canvas + welcome)
   unmountStage('top');
