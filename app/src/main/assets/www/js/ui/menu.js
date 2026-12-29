@@ -410,13 +410,13 @@ const Menu = {};
     if (wasmActive) {
       try { infos = await WasmIntegration.listStates(); } catch { infos = []; }
     } else {
-      for (let slot = 1; slot <= Core.SAVE_SLOTS; slot++) {
+      for (let slot = 1; slot <= Core.getSaveSlots(); slot++) {
         const info = Core.getSaveInfo(slot);
         if (info) infos.push({ slot, ...info });
       }
     }
 
-    for (let slot = 1; slot <= Core.SAVE_SLOTS; slot++) {
+    for (let slot = 1; slot <= Core.getSaveSlots(); slot++) {
       const info = infos.find((i) => i.slot === slot);
       const el = document.createElement('div');
       el.className = 'menu-icon save-slot';

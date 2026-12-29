@@ -133,13 +133,22 @@ export async function createN64(opts) {
   }
   FS.writeFile('custom.v64', romBytes);
 
+  // Força preserveDrawingBuffer no contexto WebGL criado pelo SDL2 do glue,
+  // para snapshot() dos save states poder ler o frame do canvas.
+  if (typeof Module.createContext === 'function') {
+    const origCreateContext = Module.createContext;
+    Module.createContext = (c, useWebGL, setInModule, attrs) =>
+      origCreateContext(c, useWebGL, setInModule,
+        Object.assign({}, attrs || {}, { preserveDrawingBuffer: true }));
+  }
+
   Module.callMain(['custom.v64']);
   recordLog('info', 'N64 main() rodando');
 
   /* --- áudio (loop da emulação dentro do callback) --------------------- */
   let audioCtx = null, gainNode = null, pcm = null;
   let audioReadPos = 0, audioLock = false, paused = false;
-  let volume = 1;
+  let volume = 1, speed = 1;
 
   const ringView = () =>
     new Int16Array(Module.HEAP16.buffer, Module._neilGetSoundBufferResampledAddress(), RING_SIZE);
@@ -163,9 +172,10 @@ export async function createN64(opts) {
     try {
       const out1 = ev.outputBuffer.getChannelData(0);
       const out2 = ev.outputBuffer.getChannelData(1);
+      const loops = speed > 1 ? 2 : 1;
       let writePos = 0;
       if (!paused) {
-        Module._runMainLoop();
+        for (let i = 0; i < loops; i++) Module._runMainLoop();
         writePos = Module._neilGetAudioWritePosition();
         if (!hasEnoughSamples(writePos)) {
           Module._runMainLoop();
@@ -174,14 +184,22 @@ export async function createN64(opts) {
       }
       const buf = ringView();
       for (let s = 0; s < AUDIOBUFFSIZE; s++) {
-        if (!paused && writePos !== audioReadPos) {
+        // No FF (2x) o áudio fica mudo (mesma política do NDS) e o ring
+        // é drenado 2x para acompanhar os 2 frames de emulação por quantum.
+        if (!paused && speed === 1 && writePos !== audioReadPos) {
           out1[s] = buf[audioReadPos] / 32768;
           out2[s] = buf[(audioReadPos + 1) % RING_SIZE] / 32768;
-          audioReadPos += 2;
-          if (audioReadPos >= RING_SIZE) audioReadPos = 0;
         } else {
           out1[s] = 0;
           out2[s] = 0;
+        }
+        if (!paused) {
+          audioReadPos += 2;
+          if (audioReadPos >= RING_SIZE) audioReadPos = 0;
+          if (speed > 1) {
+            audioReadPos += 2;
+            if (audioReadPos >= RING_SIZE) audioReadPos = 0;
+          }
         }
       }
     } catch (e) {
@@ -239,6 +257,21 @@ export async function createN64(opts) {
     },
     setMuted(m) {
       if (gainNode) gainNode.gain.value = m ? 0 : volume;
+    },
+    /** Fast-forward 2x (áudio mudo durante o FF). */
+    setSpeed(mult) {
+      speed = Number(mult) > 1 ? 2 : 1;
+    },
+    /** Miniatura do frame atual (JPEG dataURL 128x96) p/ save states. */
+    snapshot() {
+      try {
+        const small = document.createElement('canvas');
+        small.width = 128; small.height = 96;
+        const ctx = small.getContext('2d');
+        if (!ctx) return null;
+        ctx.drawImage(canvas, 0, 0, small.width, small.height);
+        return small.toDataURL('image/jpeg', 0.6);
+      } catch (e) { return null; }
     },
     /** Save state (gz). O jogo precisa ter carregado. */
     saveState() {

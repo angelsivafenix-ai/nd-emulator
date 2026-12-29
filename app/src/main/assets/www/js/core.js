@@ -348,7 +348,7 @@ const Core = {};
       ctx.fillText('Pressione L = Carregar Slot 1', 128, 65);
 
       // Mostra slots disponíveis
-      for (let i = 1; i <= Core.SAVE_SLOTS; i++) {
+      for (let i = 1; i <= Core.getSaveSlots(); i++) {
         const info = Core.getSaveInfo(i);
         if (info) {
           const date = new Date(info.timestamp).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
@@ -531,6 +531,12 @@ const Core = {};
 
   // ===== Save States =====
   const SAVE_SLOTS = 4;
+  // NDS e N64 usam IndexedDB (slots ilimitados) → 8 slots; GBA/SNES usam
+  // o array de 4 slots do SDK → mantém 4 para não estourar o índice.
+  Core.getSaveSlots = function () {
+    const sys = state.system;
+    return (sys === 'nds' || sys === 'n64') ? 8 : SAVE_SLOTS;
+  };
 
   Core.saveState = async function (slot) {
     // Núcleo real (WASM): save state de verdade

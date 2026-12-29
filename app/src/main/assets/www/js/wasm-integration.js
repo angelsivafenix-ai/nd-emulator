@@ -550,7 +550,7 @@ async function startN64(rom) {
 
   player.start();
   W.applyAudioSettings();
-  updateFfwdButton(); // FF é só do NDS — some no N64
+  updateFfwdButton(); // FF 2x disponível também no N64
 }
 
 async function startGba(rom) {
@@ -769,12 +769,13 @@ W.saveState = async (slot) => {
     return true;
   }
   if (activeSystem === 'n64' && n64Player) {
-    // Canvas WebGL sem preserveDrawingBuffer: snapshot confiável não é possível
     const bytes = n64Player.saveState();
+    let thumb = null;
+    try { thumb = n64Player.snapshot(); } catch (e) { /* sem miniatura */ }
     await statePut(slot, bytes, {
       romName: currentRom ? currentRom.name : '?',
       timestamp: Date.now(),
-      thumb: null,
+      thumb,
     });
     return true;
   }
@@ -846,12 +847,13 @@ W.setMuted = function (muted) {
   try { if (n64Player) n64Player.setMuted(muted); } catch (e) {}
 };
 
-// Fast-forward: só o melonDS expõe controle de velocidade
+// Fast-forward: melonDS (NDS) e driver N64 (2 frames/quantum, áudio mudo)
 W.setSpeed = function (mult) {
   try { if (activeSystem === 'nds' && ndsPlayer) ndsPlayer.setSpeed(mult); } catch (e) {}
   try { if (activeSystem === 'nds' && ndsSimple) ndsSimple.setSpeed(mult); } catch (e) {}
+  try { if (activeSystem === 'n64' && n64Player) n64Player.setSpeed(mult); } catch (e) {}
 };
-W.speedSupported = () => activeSystem === 'nds';
+W.speedSupported = () => activeSystem === 'nds' || activeSystem === 'n64';
 
 /** Aplica as configurações de áudio salvas (menu Configurações). */
 W.applyAudioSettings = function () {
@@ -875,7 +877,9 @@ window.addEventListener('keyup', (e) => { if (e.key === 'FASTFWD') W.setSpeed(1)
 
 function updateFfwdButton() {
   const b = document.getElementById('ffwd-btn');
-  if (b) b.style.display = (activeSystem === 'nds' && (ndsPlayer || ndsSimple)) ? '' : 'none';
+  if (b) b.style.display =
+    ((activeSystem === 'nds' && (ndsPlayer || ndsSimple)) ||
+     (activeSystem === 'n64' && n64Player)) ? '' : 'none';
 }
 
 /**
@@ -1113,6 +1117,8 @@ function isStateLocked(slot) {
 
 W.start = async (rom) => {
   await W.stop();
+  // Controles touch: rótulos/C-pad específicos do N64, padrão nos demais
+  try { if (window.Controls && Controls.setSystem) Controls.setSystem(rom.type); } catch {}
   currentRom = { name: rom.name, type: rom.type };
   if (rom.type === 'nds') {
     await startNds(rom);
@@ -1139,6 +1145,7 @@ W.stop = async () => {
   try { if (n64Player) n64Player.dispose(); } catch {}
   n64Player = null;
   activeSystem = null;
+  try { if (window.Controls && Controls.setSystem) Controls.setSystem(null); } catch {}
   // Remove os palcos dos SDKs e devolve as telas ao core.js (canvas + welcome)
   unmountStage('top');
   unmountStage('bottom');

@@ -43,4 +43,23 @@ describe('integração N64', () => {
     expect(iRom).toBeGreaterThan(iCfg);
     expect(iMain).toBeGreaterThan(iRom);
   });
+
+  test('driver tem FF 2x, snapshot p/ miniatura e preserveDrawingBuffer no WebGL', () => {
+    expect(driver).toMatch(/preserveDrawingBuffer:\s*true/);
+    expect(driver).toMatch(/setSpeed\(mult\)/);
+    expect(driver).toMatch(/snapshot\(\)/);
+    expect(driver).toMatch(/speed > 1 \? 2 : 1/);
+  });
+
+  test('N64 tem botão FF e 8 slots (NDS/N64); GBA/SNES mantêm 4', () => {
+    expect(integration).toMatch(/activeSystem === 'n64' && n64Player/);
+    expect(integration).toMatch(/W\.speedSupported = \(\) => activeSystem === 'nds' \|\| activeSystem === 'n64'/);
+    const core = fs.readFileSync(path.join(www, 'js', 'core.js'), 'utf8');
+    expect(core).toMatch(/return \(sys === 'nds' \|\| sys === 'n64'\) \? 8 : SAVE_SLOTS/);
+    const controls = fs.readFileSync(path.join(www, 'js', 'ui', 'controls.js'), 'utf8');
+    expect(controls).toMatch(/Controls\.setSystem = function/);
+    expect(controls).toMatch(/'s':\s*'Z'/);
+    const html = fs.readFileSync(path.join(www, 'index.html'), 'utf8');
+    expect(html).toMatch(/class="touch-cpad"/);
+  });
 });

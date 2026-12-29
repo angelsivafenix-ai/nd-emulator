@@ -435,12 +435,34 @@ html, body {
 .touch-center .touch-btn[data-key="Escape"] { grid-column: 1 / -1; justify-self: center; }
 /* Botões de ação: losango 3x3 no canto direito (Y em cima, A embaixo) */
 .touch-actions {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, 52px);
   grid-template-rows: repeat(3, 52px);
   gap: 4px;
   pointer-events: auto;
 }
+/* C-pad do N64: 2x2 compacto logo acima do losango de ação */
+.touch-cpad {
+  display: none;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  grid-template-columns: repeat(2, 38px);
+  grid-template-rows: repeat(2, 38px);
+  gap: 3px;
+  pointer-events: auto;
+}
+.touch-cpad .touch-btn.cbtn {
+  width: 38px;
+  height: 38px;
+  font-size: 11px;
+  border-radius: 10px;
+}
+#touch-controls[data-system="n64"] .touch-cpad { display: grid; }
+/* No N64 o botão X vira C↑ no C-pad e SELECT não é usado */
+#touch-controls[data-system="n64"] .touch-btn[data-key="a"].action { display: none; }
+#touch-controls[data-system="n64"] .touch-btn[data-key="Shift"] { display: none; }
 .touch-actions .touch-btn[data-key="s"] { grid-area: 1 / 2; } /* Y */
 .touch-actions .touch-btn[data-key="a"] { grid-area: 2 / 1; } /* X */
 .touch-actions .touch-btn[data-key="x"] { grid-area: 2 / 3; } /* B */

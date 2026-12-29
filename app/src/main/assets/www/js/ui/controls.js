@@ -68,6 +68,28 @@ const Controls = {};
     });
   };
 
+  // Rótulos específicos do N64: no touch o botão "Y" vira Z, "B" continua B,
+  // "A" continua A, e o C-pad (C↑/C↓/C←/C→) aparece no lugar do X/SELECT.
+  const N64_LABELS = {
+    's': 'Z',
+    'x': 'B',
+    'z': 'A',
+    'Enter': 'START',
+  };
+
+  /** Ajusta rótulos/visibilidade dos botões ao sistema ativo ('n64' ou null). */
+  Controls.setSystem = function (system) {
+    if (!$layer) return;
+    $layer.setAttribute('data-system', system || '');
+    const isN64 = system === 'n64';
+    document.querySelectorAll('.touch-btn').forEach((btn) => {
+      if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+      const over = isN64 && N64_LABELS[btn.dataset.key];
+      if (over) btn.textContent = over;
+      else btn.textContent = btn.dataset.label;
+    });
+  };
+
   // Mostra/esconde controles touch manualmente
   Controls.toggle = function () {
     $layer.classList.toggle('hidden');
