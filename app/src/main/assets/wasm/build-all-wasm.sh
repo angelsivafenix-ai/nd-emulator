@@ -119,6 +119,14 @@ build_melonds_nt() {
 
   # Configura build sem pthreads (renderer sem threads também).
   #
+  # DUAL-BUILD: o app embarca DOIS melonDS sem threads:
+  #   lib/melonds-nt/       ← baseline (este build, para WebViews antigos)
+  #   lib/melonds-nt-simd/  ← mesmo código COM -msimd128 -matomics
+  #     -fwasm-exceptions (rápido, Chrome 92+). js/wasm-integration.js decide
+  #     via WebAssembly.validate() de um probe SIMD (+ fallback try/catch).
+  #     Para regerar o SIMD: mesmo source/flags de antes deste comment,
+  #     instalando em lib/melonds-nt-simd/.
+  #
   # COMPAT: sem -msimd128/-matomics/-fwasm-exceptions de propósito. Essas
   # extensões de wasm exigem WebView Chrome 92+/95+; WebViews Android sem
   # atualização (comuns em aparelhos antigos) falham ao instanciar o módulo

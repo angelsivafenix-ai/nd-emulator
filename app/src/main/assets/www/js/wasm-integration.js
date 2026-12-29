@@ -164,6 +164,28 @@ async function savePut(key, bytes) {
 }
 
 /* ------------------------------------------------------------------ */
+/* melonDS: detecção de SIMD                                           */
+/* ------------------------------------------------------------------ */
+
+// Módulo wasm mínimo com v128.const: WebAssembly.validate() só retorna true
+// com suporte a WASM SIMD (Chrome 92+). WebViews antigos → false → o
+// startNdsSimple usa o build baseline (roda em qualquer WebView com WASM).
+const SIMD_PROBE_B64 = 'AGFzbQEAAAABBQFgAAF7AwIBAAcFAQFmAAAKFgEUAP0MAAAAAAAAAAAAAAAAAAAAAAs=';
+let _simdSupported = null;
+function simdSupported() {
+  if (_simdSupported !== null) return _simdSupported;
+  try {
+    const bin = atob(SIMD_PROBE_B64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    _simdSupported = typeof WebAssembly !== 'undefined' && WebAssembly.validate(bytes);
+  } catch (e) {
+    _simdSupported = false;
+  }
+  return _simdSupported;
+}
+
+/* ------------------------------------------------------------------ */
 /* Nintendo DS — melonDS WASM                                          */
 /* ------------------------------------------------------------------ */
 
@@ -244,14 +266,33 @@ function blitNdsFrameData(f) {
 async function startNdsSimple(romBytes, saveKey) {
   const { createSimpleNds } = await import('./nds-simple.js');
   const saved = await saveGet(saveKey);
-  const simple = await createSimpleNds({
-    moduleUrl: new URL('../lib/melonds-nt/melonds.js', import.meta.url).href,
+  const mkOpts = (moduleUrl) => ({
+    moduleUrl: new URL(moduleUrl, import.meta.url).href,
     romBytes,
     saveBytes: saved,
     onFrame: (f) => { try { blitNdsFrameData(f); } catch { /* frame inválido */ } },
     onSave: (bytes) => { savePut(saveKey, bytes); },
     onStatus: (m) => { if (m.level === 'err') console.warn('[melonDS-nt]', m.text); },
   });
+  // melonDS sem threads: SIMD (rápido) quando o WebView suporta (probe);
+  // senão (ou se o SIMD falhar por qualquer motivo), o baseline em qualquer
+  // WebView com WASM. A falha é limpa: o módulo é importado no início do
+  // createSimpleNds, antes de áudio/loop — nada foi iniciado quando cai aqui.
+  const urls = simdSupported()
+    ? ['../lib/melonds-nt-simd/melonds.js', '../lib/melonds-nt/melonds.js']
+    : ['../lib/melonds-nt/melonds.js', '../lib/melonds-nt-simd/melonds.js'];
+  let simple = null;
+  let lastErr = null;
+  for (const u of urls) {
+    try {
+      simple = await createSimpleNds(mkOpts(u));
+      break;
+    } catch (e) {
+      lastErr = e;
+      console.warn('[melonDS] módulo falhou (' + u + '):', (e && e.message) || e);
+    }
+  }
+  if (!simple) throw lastErr || new Error('melonDS: nenhum módulo carregou');
   ndsSimple = simple;
   activeSystem = 'nds';
 
