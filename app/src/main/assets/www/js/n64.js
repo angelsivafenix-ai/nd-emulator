@@ -33,7 +33,7 @@ const RING_SIZE = 64000; // Int16 (L,R entrelaçados) — fixo no núcleo
  * l=L, r=R, Enter=Start. SELECT (Shift) e MENU (Escape) não são
  * mapeados (o app os usa; Menu N64 fica na crase, sem botão).
  * -------------------------------------------------------------------- */
-function buildN64Config() {
+function buildN64Config(hasSra) {
   const lines = [
     '12', '13', '14', '15',            // Joy: Up, Down, Left, Right (SDL codes)
     '0', '2', '9', '4', '6', '5', '11', // Joy: A, B, Start, Z, L, R, Menu
@@ -43,7 +43,7 @@ function buildN64Config() {
     's', 'l', 'r', 'x', 'z',            // Z, L, R, B, A
     '`',                                // Menu (sem botão touch — evita Escape)
     'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', // stick analógico
-    '1', '1', '1',                      // load eep, sra, fla
+    '0', hasSra ? '1' : '0', '0',       // load eep, sra, fla
     '0',                                // showFPS
     '0',                                // swapSticks
   ];
@@ -70,12 +70,14 @@ export async function createN64(opts) {
   }
 
   /* --- callbacks C→JS (EM_ASM myApp.*) ------------------------------- */
+  const getFS = () => Module.FS || window.FS;
+
   window.myApp = {
     SaveStateEvent: () => { /* saveState() lê o arquivo diretamente */ },
     ExportSraEvent: () => {
       // O núcleo auto-salvou a SRAM (save point do jogo) → repassa ao app
       try {
-        if (onSramReady) onSramReady(Module.FS.readFile('game.sra'));
+        if (onSramReady) onSramReady(getFS().readFile('game.sra'));
       } catch (e) { /* arquivo pode não existir ainda */ }
     },
     ExportEepEvent: () => {},
@@ -97,29 +99,34 @@ export async function createN64(opts) {
   const runtimeReady = new Promise((resolve) => {
     Module.onRuntimeInitialized = () => resolve();
   });
+  // O glue NÃO-modularizado declara `var Module = typeof Module !== "undefined"
+  // ? Module : {}` — se o objeto antigo ficar em window.Module, reutiliza
+  // canvas/callbacks da partida anterior ao trocar de jogo.
+  delete window.Module;
+  window.Module = Module;
   await loadScript(new URL('../lib/n64/n64wasm.js', import.meta.url).href);
 
-  // Rede de segurança: se o glue não chamar onRuntimeInitialized (variantes),
-  // espera as exports aparecerem.
-  if (typeof Module._runMainLoop !== 'function') {
-    await Promise.race([
-      runtimeReady,
-      new Promise((resolve, reject) => {
-        const t0 = Date.now();
-        const iv = setInterval(() => {
-          if (typeof Module._runMainLoop === 'function') { clearInterval(iv); resolve(); }
-          else if (Date.now() - t0 > 20000) { clearInterval(iv); reject(new Error('N64: runtime não inicializou (20s)')); }
-        }, 100);
-      }),
-    ]);
-  }
+  // Sempre espera onRuntimeInitialized: é ali que o emscripten roda FS.init()
+  // (antes disso FS.root é null). _runMainLoop já existe antes do wasm
+  // terminar de instanciar, por isso NÃO basta checar a export.
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('N64: runtime não inicializou (20s)')), 20000);
+    runtimeReady.then(() => { clearTimeout(t); resolve(); }, (e) => { clearTimeout(t); reject(e); });
+  });
 
-  /* --- filesystem: assets, config, SRAM, ROM -------------------------- */
-  const FS = Module.FS;
+  /* --- filesystem: assets, config, SRAM, ROM --------------------------
+   * ATENÇÃO: este build do emscripten NÃO faz Module["FS"]=FS — o FS é
+   * a variável global `var FS` do glue (window.FS), como no script.js
+   * original do N64Wasm. Usar Module.FS dava "Cannot read properties of
+   * undefined (reading 'writeFile')". */
+  const FS = getFS();
+  if (!FS || typeof FS.writeFile !== 'function') {
+    throw new Error('N64: filesystem do emscripten indisponível');
+  }
   const assetsResp = await fetch(new URL('../lib/n64/assets.zip', import.meta.url).href);
   if (!assetsResp.ok) throw new Error('N64: assets.zip não encontrado (' + assetsResp.status + ')');
   FS.writeFile('assets.zip', new Uint8Array(await assetsResp.arrayBuffer()));
-  FS.writeFile('config.txt', buildN64Config());
+  FS.writeFile('config.txt', buildN64Config(!!(saveBytes && saveBytes.length)));
   if (saveBytes && saveBytes.length) {
     FS.writeFile('game.sra', saveBytes);
     recordLog('info', 'SRAM restaurada (' + saveBytes.length + ' bytes)');
@@ -237,14 +244,14 @@ export async function createN64(opts) {
     saveState() {
       Module._neil_serialize();
       try {
-        return Module.FS.readFile('savestate.gz');
+        return getFS().readFile('savestate.gz');
       } catch (e) {
         throw new Error('N64: falha ao salvar estado');
       }
     },
     loadState(bytes) {
       try {
-        Module.FS.writeFile('savestate.gz', bytes);
+        getFS().writeFile('savestate.gz', bytes);
         Module._neil_unserialize();
         return true;
       } catch (e) {
@@ -256,7 +263,7 @@ export async function createN64(opts) {
     exportSram() {
       try {
         Module._neil_export_sra();
-        return Module.FS.readFile('game.sra');
+        return getFS().readFile('game.sra');
       } catch (e) {
         return null;
       }
