@@ -12,29 +12,34 @@ const Menu = {};
   const $date = document.getElementById('menu-date');
 
   const systemIcons = [
-    { id: 'pictochat', label: 'PictoChat', emoji: '💬', action: () => alert('PictoChat (demo)') },
-    { id: 'download',  label: 'Download Play', emoji: '📥', action: () => alert('Download Play (demo)') },
-    { id: 'load',      label: 'Carregar Jogo', emoji: '📂', action: () => Core.openRomLoader() },
-    { id: 'mygames',   label: 'Meus Jogos',    emoji: '📚', action: () => Menu.showMyGamesMenu() },
-    { id: 'recent',    label: 'Jogos Recentes', emoji: '🕒', action: () => Menu.showRecentRomsMenu() },
-    { id: 'controller', label: 'Controle BT',  emoji: '🎮', action: () => Menu.showControllerConfig() },
-    { id: 'savestate', label: 'Save States',  emoji: '💾', action: () => Menu.showSaveStateMenu() },
-    { id: 'cheats',    label: 'Cheats',       emoji: '🎯', action: () => Menu.showCheatMenu() },
-    { id: 'theme',     label: 'Tema',         emoji: '🌙', action: () => Menu.toggleTheme() },
-    { id: 'settings',  label: 'Configuracoes', emoji: '⚙️', action: () => Menu.showSettingsMenu() },
-    { id: 'filemgr',   label: 'Gerenciador de Arquivos', emoji: '📁', action: () => Menu.showFileManager() },
-    { id: 'core',      label: 'Núcleo de Emulação', emoji: '🔧', action: () => Menu.showCoreMenu() },
-    { id: 'diag',      label: 'Diagnóstico',   emoji: '🩺', action: () => Menu.showDiagnostics() },
-    { id: 'testnds',   label: 'Teste NDS',     emoji: '🧪', action: () => {
+    { id: 'pictochat', label: 'menu.pictochat', emoji: '💬', action: () => alert('PictoChat (demo)') },
+    { id: 'download',  label: 'menu.download', emoji: '📥', action: () => alert('Download Play (demo)') },
+    { id: 'load',      label: 'menu.load', emoji: '📂', action: () => Core.openRomLoader() },
+    { id: 'mygames',   label: 'menu.mygames', emoji: '📚', action: () => Menu.showMyGamesMenu() },
+    { id: 'recent',    label: 'menu.recent', emoji: '🕒', action: () => Menu.showRecentRomsMenu() },
+    { id: 'controller', label: 'menu.controller', emoji: '🎮', action: () => Menu.showControllerConfig() },
+    { id: 'savestate', label: 'menu.savestate', emoji: '💾', action: () => Menu.showSaveStateMenu() },
+    { id: 'cheats',    label: 'menu.cheats', emoji: '🎯', action: () => Menu.showCheatMenu() },
+    { id: 'theme',     label: 'menu.theme', emoji: '🌙', action: () => Menu.toggleTheme() },
+    { id: 'settings',  label: 'menu.settings', emoji: '⚙️', action: () => Menu.showSettingsMenu() },
+    { id: 'filemgr',   label: 'menu.filemgr', emoji: '📁', action: () => Menu.showFileManager() },
+    { id: 'core',      label: 'menu.core', emoji: '🔧', action: () => Menu.showCoreMenu() },
+    { id: 'diag',      label: 'menu.diag', emoji: '🩺', action: () => Menu.showDiagnostics() },
+    { id: 'layout',    label: 'Controles Touch', emoji: '🎮', action: () => Menu.showTouchLayoutMenu() },
+    { id: 'testnds',   label: 'menu.testnds', emoji: '🧪', action: () => {
         document.getElementById('system-menu').classList.add('hidden');
         Core.toast('ROM de teste CC0: normalmappingds (rmn20)');
         Core.loadRomFromName('teste-nds.nds');
       } },
-    { id: 'alarm',     label: 'Alarme',       emoji: '⏰', action: () => alert('Alarme (demo)') },
-    { id: 'user',      label: 'Usuario',      emoji: '👤', action: () => alert('Perfil (demo)') },
+    { id: 'alarm',     label: 'menu.alarm', emoji: '⏰', action: () => alert('Alarme (demo)') },
+    { id: 'user',      label: 'menu.user', emoji: '👤', action: () => alert('Perfil (demo)') },
   ];
 
   Menu.init = function () {
+    // Inicializa i18n
+    if (typeof I18N !== 'undefined') I18N.init();
+    // Inicializa controles touch personalizáveis
+    if (typeof TouchLayout !== 'undefined') TouchLayout.init();
     // Carrega mapa de controle salvo
     Menu.loadControllerMap();
     // Carrega favoritos
@@ -138,9 +143,10 @@ const Menu = {};
       const el = document.createElement('div');
       el.className = 'menu-icon';
       el.dataset.id = icon.id;
+      const label = (typeof I18N !== 'undefined' && icon.label.includes('.')) ? I18N.t(icon.label) : icon.label;
       el.innerHTML = `
         <div class="icon-img" style="background: linear-gradient(135deg, #eee, #ddd);">${icon.emoji}</div>
-        <div>${icon.label}</div>
+        <div>${label}</div>
       `;
       el.addEventListener('click', () => {
         document.querySelectorAll('.menu-icon').forEach((i) => i.classList.remove('active'));
@@ -1010,7 +1016,8 @@ const Menu = {};
     audio: true,
     volume: 100,
     brightness: 100,
-    touchSensitivity: 100
+    touchSensitivity: 100,
+    language: 'pt-BR'
   };
 
   // Aplica o áudio salvo ao núcleo real ativo (se houver)
@@ -1102,6 +1109,23 @@ const Menu = {};
       </div>
     `;
 
+    // Idioma
+    const currentLang = (typeof I18N !== 'undefined') ? I18N.getLang() : 'pt-BR';
+    const langs = (typeof I18N !== 'undefined') ? I18N.getLanguages() : {};
+    $icons.innerHTML += `
+      <div class="menu-icon setting-item" style="width:100%; height:70px; flex-direction:row; justify-content:space-between; align-items:center; padding:0 16px;">
+        <div style="flex:1; font-size:12px; color:#333;">
+          <div style="font-weight:bold;">🌍 Idioma / Language</div>
+          <div style="font-size:10px; color:#666;">Selecionar idioma do app</div>
+        </div>
+        <select id="setting-language" style="font-size:11px; padding:6px 10px; border-radius:4px; border:1px solid #ccc; background:#fff;">
+          ${Object.entries(langs).map(([code, info]) => 
+            `<option value="${code}" ${code === currentLang ? 'selected' : ''}>${info.flag} ${info.name}</option>`
+          ).join('')}
+        </select>
+      </div>
+    `;
+
     // Backup completo (cheats/config/saves da bateria)
     $icons.innerHTML += `
       <div class="menu-icon setting-item" id="setting-backup" style="width:100%; height:70px; flex-direction:row; justify-content:space-between; align-items:center; padding:0 16px; cursor:pointer;">
@@ -1169,6 +1193,20 @@ const Menu = {};
         touchInput.addEventListener('input', (e) => {
           Menu.settings.touchSensitivity = parseInt(e.target.value);
           Menu.saveSettings();
+        });
+      }
+
+      const langSelect = document.getElementById('setting-language');
+      if (langSelect) {
+        langSelect.addEventListener('change', (e) => {
+          const lang = e.target.value;
+          if (typeof I18N !== 'undefined') {
+            I18N.setLang(lang);
+            Menu.settings.language = lang;
+            Menu.saveSettings();
+            Core.toast('Idioma alterado para: ' + I18N.getLangName());
+            Menu.renderSystemIcons();
+          }
         });
       }
     }, 50);
@@ -1370,6 +1408,71 @@ const Menu = {};
 
   Menu.onKeyDown = function (e) {
     if (e.key === 'Enter') Core.openRomLoader();
+  };
+
+  // ===== Configuração de Controles Touch =====
+  Menu.showTouchLayoutMenu = function () {
+    if (!$icons) return;
+    $icons.innerHTML = '';
+
+    const t = (key) => (typeof I18N !== 'undefined' ? I18N.t(key) : key);
+
+    $icons.innerHTML = `
+      <div style="grid-column: 1 / -1; text-align:center; padding: 16px; font-size: 14px; font-weight: bold; color: #333;">
+        🎮 Controles Touch
+      </div>
+      <div style="grid-column: 1 / -1; text-align:center; font-size:10px; color:#666; padding:0 16px 12px;">
+        Personalize a posição dos botões na tela
+      </div>
+    `;
+
+    const items = [
+      { id: 'edit', label: 'Modo de Edição', desc: 'Arraste os botões para reposicionar', emoji: '✏️', action: () => {
+          if (typeof TouchLayout !== 'undefined') {
+            TouchLayout.toggleEdit();
+            Core.toast(TouchLayout.isEditing() ? 'Arraste os botões para posicionar' : 'Layout salvo');
+          }
+        } },
+      { id: 'reset', label: 'Restaurar Padrão', desc: 'Volta à posição original dos botões', emoji: '🔄', action: () => {
+          if (typeof TouchLayout !== 'undefined') TouchLayout.reset();
+        } },
+    ];
+
+    items.forEach((item) => {
+      const el = document.createElement('div');
+      el.className = 'menu-icon';
+      el.style.width = '100%';
+      el.style.height = '70px';
+      el.style.flexDirection = 'row';
+      el.style.justifyContent = 'space-between';
+      el.style.alignItems = 'center';
+      el.style.padding = '0 16px';
+
+      el.innerHTML = `
+        <div style="display:flex; align-items:center; gap:10px; flex:1;">
+          <span style="font-size:24px;">${item.emoji}</span>
+          <div>
+            <div style="font-size:12px; font-weight:bold; color:#333;">${item.label}</div>
+            <div style="font-size:9px; color:#666;">${item.desc}</div>
+          </div>
+        </div>
+      `;
+
+      el.addEventListener('click', item.action);
+      $icons.appendChild(el);
+    });
+
+    // Botão voltar
+    const back = document.createElement('div');
+    back.className = 'menu-icon';
+    back.style.gridColumn = '1 / -1';
+    back.style.textAlign = 'center';
+    back.style.padding = '12px';
+    back.innerHTML = `<div style="font-size:11px; color:#d00;">❌ ${t('btn.back')}</div>`;
+    back.addEventListener('click', () => {
+      Menu.renderSystemIcons();
+    });
+    $icons.appendChild(back);
   };
 
   // ===== Diagnóstico: mostra o ambiente para depuração =====

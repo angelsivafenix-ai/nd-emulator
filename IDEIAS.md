@@ -27,16 +27,22 @@
 ## 📋 Pendentes (ordem sugerida)
 
 ### Controles
-1. **Layout de controles touch personalizável** (arrastar/reposicionar botões)
-2. **Turbo / fast forward** (acelerar emulação)
-3. **Suporte a múltiplos gamepads** simultâneos
+1. **Layout de controles touch personalizável** (arrastar/reposicionar botões) ✅ IMPLEMENTADO (js/ui/touch-layout.js)
+2. **Turbo / fast forward** (acelerar emulação) ✅ IMPLEMENTADO (botão TURBO 3x + FF 2x)
+3. **Suporte a múltiplos gamepads** simultâneos ✅ IMPLEMENTADO (polling + eventos)
 
 ### Funcionalidades
 4. **Suporte a ROMs compactadas (.zip)** ✅ IMPLEMENTADO
 
 ### Técnico
-5. **Suporte a múltiplos idiomas** (português, inglês, espanhol)
+5. **Suporte a múltiplos idiomas** (português, inglês, espanhol) ✅ IMPLEMENTADO (js/i18n.js)
 6. **Testes automatizados** ✅ IMPLEMENTADO (Jest + GitHub Actions)
+
+### UI/UX
+12. **Loading skeleton para capas** ✅ IMPLEMENTADO (CSS shimmer)
+13. **Transições suaves** ✅ IMPLEMENTADO (scale/opacity)
+14. **Scrollbar personalizada** ✅ IMPLEMENTADO
+15. **Toast melhorado (blur)** ✅ IMPLEMENTADO
 
 ### Emulação
 9. **Compilar núcleos WASM reais** (scripts prontos em assets/wasm/build-*.sh, repositórios clonados, falta apenas rodar o emscripten localmente)

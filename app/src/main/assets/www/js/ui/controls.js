@@ -66,6 +66,74 @@ const Controls = {};
       btn.addEventListener('mouseup', release);
       btn.addEventListener('mouseleave', release);
     });
+
+    // Suporte a múltiplos gamepads Bluetooth
+    Controls.initMultiGamepad();
+  };
+
+  // Suporte a múltiplos gamepads Bluetooth simultâneos
+  Controls.initMultiGamepad = function () {
+    const connectedGamepads = new Map();
+    
+    // Atualiza lista de gamepads conectados
+    const updateGamepads = () => {
+      const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+      const currentIds = new Set();
+      
+      for (let i = 0; i < gamepads.length; i++) {
+        const gp = gamepads[i];
+        if (gp && gp.id) {
+          currentIds.add(gp.id);
+          if (!connectedGamepads.has(gp.id)) {
+            connectedGamepads.set(gp.id, { index: i, gamepad: gp });
+            if (typeof Core !== 'undefined' && Core.toast) {
+              Core.toast('🎮 Gamepad conectado: ' + gp.id.substring(0, 30));
+            }
+          }
+        }
+      }
+      
+      // Remove gamepads desconectados
+      for (const [id, data] of connectedGamepads.entries()) {
+        if (!currentIds.has(id)) {
+          connectedGamepads.delete(id);
+          if (typeof Core !== 'undefined' && Core.toast) {
+            Core.toast('🎮 Gamepad desconectado');
+          }
+        }
+      }
+    };
+    
+    // Polling de gamepads (mais confiável que events em alguns WebViews)
+    let gamepadInterval = null;
+    const startGamepadPolling = () => {
+      if (gamepadInterval) clearInterval(gamepadInterval);
+      gamepadInterval = setInterval(updateGamepads, 500);
+      updateGamepads(); // inicial
+    };
+    
+    // Event listeners para conexão/desconexão
+    window.addEventListener('gamepadconnected', (e) => {
+      if (typeof Core !== 'undefined' && Core.toast) {
+        Core.toast('🎮 Gamepad conectado: ' + e.gamepad.id.substring(0, 30));
+      }
+      startGamepadPolling();
+    });
+    
+    window.addEventListener('gamepaddisconnected', (e) => {
+      if (typeof Core !== 'undefined' && Core.toast) {
+        Core.toast('🎮 Gamepad desconectado');
+      }
+      connectedGamepads.delete(e.gamepad.id);
+    });
+    
+    // Inicia polling se a API de gamepad existir
+    if (navigator.getGamepads) {
+      startGamepadPolling();
+    }
+    
+    // Retorna o número de gamepads conectados
+    Controls.getConnectedGamepads = () => connectedGamepads.size;
   };
 
   // Rótulos específicos do N64: no touch o botão "Y" vira Z, "B" continua B,

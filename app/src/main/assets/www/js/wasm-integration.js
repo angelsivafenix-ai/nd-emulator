@@ -847,13 +847,15 @@ W.setMuted = function (muted) {
   try { if (n64Player) n64Player.setMuted(muted); } catch (e) {}
 };
 
-// Fast-forward: melonDS (NDS) e driver N64 (2 frames/quantum, áudio mudo)
+// Fast-forward: melonDS (NDS), N64, mGBA (GBA) e Snes9x (SNES)
 W.setSpeed = function (mult) {
   try { if (activeSystem === 'nds' && ndsPlayer) ndsPlayer.setSpeed(mult); } catch (e) {}
   try { if (activeSystem === 'nds' && ndsSimple) ndsSimple.setSpeed(mult); } catch (e) {}
   try { if (activeSystem === 'n64' && n64Player) n64Player.setSpeed(mult); } catch (e) {}
+  try { if (activeSystem === 'gba' && gbaPlay && gbaPlay.settings) gbaPlay.settings.write('fastForward', mult > 1); } catch (e) {}
+  try { if (activeSystem === 'snes' && snesPlay && snesPlay.settings) snesPlay.settings.write('fastForward', mult > 1); } catch (e) {}
 };
-W.speedSupported = () => activeSystem === 'nds' || activeSystem === 'n64';
+W.speedSupported = () => activeSystem === 'nds' || activeSystem === 'n64' || activeSystem === 'gba' || activeSystem === 'snes';
 
 /** Aplica as configurações de áudio salvas (menu Configurações). */
 W.applyAudioSettings = function () {
@@ -875,11 +877,31 @@ W.applyAudioSettings = function () {
 window.addEventListener('keydown', (e) => { if (e.key === 'FASTFWD') W.setSpeed(2); });
 window.addEventListener('keyup', (e) => { if (e.key === 'FASTFWD') W.setSpeed(1); });
 
+// ⚡ Turbo mode: toggle com botão dedicado (mais rápido que fast-forward)
+let turboActive = false;
+const TURBO_SPEED = 3;
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'TURBO' && !e.repeat) {
+    turboActive = !turboActive;
+    W.setSpeed(turboActive ? TURBO_SPEED : 1);
+    const btn = document.getElementById('turbo-btn');
+    if (btn) {
+      btn.classList.toggle('active', turboActive);
+      btn.style.background = turboActive ? '#ff9800' : '';
+    }
+    if (typeof Core !== 'undefined' && Core.toast) {
+      Core.toast(turboActive ? '⚡ TURBO ATIVADO (3x)' : 'Velocidade normal');
+    }
+  }
+});
+W.isTurboActive = () => turboActive;
+
 function updateFfwdButton() {
+  const speedSupported = W.speedSupported();
   const b = document.getElementById('ffwd-btn');
-  if (b) b.style.display =
-    ((activeSystem === 'nds' && (ndsPlayer || ndsSimple)) ||
-     (activeSystem === 'n64' && n64Player)) ? '' : 'none';
+  const tb = document.getElementById('turbo-btn');
+  if (b) b.style.display = speedSupported ? '' : 'none';
+  if (tb) tb.style.display = speedSupported ? '' : 'none';
 }
 
 /**

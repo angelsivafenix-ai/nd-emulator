@@ -30,6 +30,103 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* ===== Controles Touch Personalizáveis ===== */
+.touch-controls.editing .touch-btn,
+.touch-controls.editing .touch-dpad,
+.touch-controls.editing .touch-actions,
+.touch-controls.editing .touch-center {
+  outline: 2px dashed #0078d7;
+  outline-offset: 4px;
+  cursor: move;
+}
+
+.touch-controls.editing .touch-btn.dragging,
+.touch-controls.editing .touch-dpad.dragging,
+.touch-controls.editing .touch-actions.dragging,
+.touch-controls.editing .touch-center.dragging {
+  outline: 2px solid #00a651;
+  opacity: 0.8;
+  z-index: 1000;
+}
+
+/* Botão Turbo ativo */
+.touch-btn[data-key="TURBO"].active {
+  background: #ff9800 !important;
+  color: #fff !important;
+  box-shadow: 0 0 10px #ff9800;
+}
+
+/* ===== Melhorias UI/UX ===== */
+/* Transições suaves */
+.menu-icon, .rom-card, .touch-btn {
+  transition: transform 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+}
+
+.menu-icon:active, .rom-card:active {
+  transform: scale(0.97);
+}
+
+.touch-btn:active {
+  transform: scale(0.92);
+  opacity: 0.8;
+}
+
+/* Loading skeleton para capas de ROM */
+.rom-cover {
+  background: linear-gradient(90deg, #222 25%, #333 50%, #222 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+.rom-cover.loaded {
+  animation: none;
+  background: #111;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Scrollbar personalizada */
+.menu-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.menu-body::-webkit-scrollbar-track {
+  background: rgba(0,0,0,0.1);
+  border-radius: 3px;
+}
+
+.menu-body::-webkit-scrollbar-thumb {
+  background: rgba(0,120,215,0.5);
+  border-radius: 3px;
+}
+
+.menu-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(0,120,215,0.7);
+}
+
+/* Toast melhorado */
+#toast {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(0,255,0,0.3);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+}
+
+/* Badge de demo melhorado */
+#demo-badge {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
 /* ===== Console (layout horizontal/landscape) ===== */
 .nds-console {
   position: relative;

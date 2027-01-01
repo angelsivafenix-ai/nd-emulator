@@ -107,21 +107,22 @@
 
 <!-- ========== OVERLAY: CONTROLES TOUCH (layout de gamepad, horizontal) ========== -->
 <div id="touch-controls" class="touch-controls hidden">
-  <div class="touch-dpad">
+  <div class="touch-dpad" data-layout="dpad">
     <div class="touch-btn dpad" data-key="ArrowUp">&#9650;</div>
     <div class="touch-btn dpad" data-key="ArrowLeft">&#9664;</div>
     <div class="touch-btn dpad" data-key="ArrowRight">&#9654;</div>
     <div class="touch-btn dpad" data-key="ArrowDown">&#9660;</div>
   </div>
-  <div class="touch-center">
+  <div class="touch-center" data-layout="shoulders">
     <div class="touch-btn pill" data-key="l">L</div>
     <div class="touch-btn pill" data-key="r">R</div>
     <div class="touch-btn pill" data-key="Shift">SELECT</div>
     <div class="touch-btn pill" data-key="Enter">START</div>
     <div class="touch-btn pill" data-key="Escape">&#9208; MENU</div>
-    <div class="touch-btn pill" data-key="FASTFWD" id="ffwd-btn" style="display:none;">&#9193; FF</div>
+    <div class="touch-btn pill" data-key="FASTFWD" id="ffwd-btn" style="display:none;" title="Segure para acelerar">&#9193; FF</div>
+    <div class="touch-btn pill" data-key="TURBO" id="turbo-btn" style="display:none;" title="Ativa/desativa turbo">&#9889; TURBO</div>
   </div>
-  <div class="touch-actions">
+  <div class="touch-actions" data-layout="buttons">
     <!-- C-pad do N64 (C↑/C↓/C←/C→) — visível só quando N64 está ativo -->
     <div class="touch-cpad">
       <div class="touch-btn cbtn" data-key="a">C&#8593;</div>
@@ -151,12 +152,14 @@
 
 <script src="js/vendor/jszip.min.js"></script>
 <script type="module" src="js/wasm-integration.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/systems/core-emulator.js"></script>
 <script src="js/core.js"></script>
 <script src="js/rom-loader.js"></script>
 <script src="js/systems/ds.js"></script>
 <script src="js/systems/gba.js"></script>
 <script src="js/systems/gbc.js"></script>
+<script src="js/ui/touch-layout.js"></script>
 <script src="js/ui/menu.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/ui/controls.js"></script>
